@@ -44,6 +44,8 @@ export interface Kayit {
   fatura_tarihi?: string | null
   fatura_kesildi?: boolean
   kdv_orani?: number
+  /** 067 müşteri tipi — kolon yoksa undefined */
+  musteri_tipi?: string | null
   /** Set = a silme isteği is waiting in the Onay queue (013). RPC-only. */
   silme_talebi_by: string | null
   silme_talebi_at: string | null
@@ -70,6 +72,8 @@ export interface KayitFields {
   baslangic_saati: string | null
   bitis_saati: string | null
   notlar: string
+  /** 067 — null = seçilmedi */
+  musteri_tipi: string | null
 }
 
 /** Finance-only kayıt fields, set at creation (034). NUMERIC values as strings. */

@@ -69,6 +69,35 @@
 .dark {
   --danger-on-soft: #ff8a80;
 }
+/* Kırmızı METİN koyu modda okunmuyordu (#c62828 koyu kart üstünde ~2.9:1).
+   Yalnızca metin rengi açılır — `bg-danger` düğmeleri (beyaz yazılı) #c62828
+   kalır, beyaz yazı orada 5.6:1. Özgüllük (0,2,0) utility'yi (0,1,0) yener. */
+.dark .text-danger {
+  color: var(--danger-on-soft);
+}
+
+/* iOS Safari, yazısı 16px'ten küçük bir alana odaklanınca sayfayı büyütüyor
+   (arama kutuları 14px, formlar 15px). Yalnızca iOS'ta (-webkit-touch-callout)
+   ve yalnızca küçük yazılı alanlar 16px'e çıkar; büyük yazılı alanlar (plaka
+   17px gibi) aynen kalır. maximum-scale=1 kullanılmadı: Android'de
+   kıstırarak büyütmeyi de kapatırdı (erişilebilirlik). */
+@supports (-webkit-touch-callout: none) {
+  input[class*='text-xs'],
+  input[class*='text-sm'],
+  input[class*='text-[13'],
+  input[class*='text-[14'],
+  input[class*='text-[15'],
+  input:not([class*='text-']),
+  textarea[class*='text-xs'],
+  textarea[class*='text-sm'],
+  textarea[class*='text-[13'],
+  textarea[class*='text-[14'],
+  textarea[class*='text-[15'],
+  textarea:not([class*='text-']),
+  select {
+    font-size: 16px;
+  }
+}
 /* Unselected chips sit on near-black surfaces where the pill shape vanishes —
    give them a visible edge. Matches only `var(--seg)` (the closing paren
    excludes `var(--seg-on)` selected chips). */

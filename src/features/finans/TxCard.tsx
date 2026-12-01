@@ -196,10 +196,12 @@ export default function TxCard({
             )}
             {islem.baslik}
           </div>
-          <div className="mt-[2px] flex min-w-0 items-center gap-[6px] text-xs text-muted">
+          {/* flex-wrap: dar sütunda (375px, Yönetici, iki buton → ~63px) çipler
+              alt satıra iner; nowrap iken tutarın üstüne biniyordu */}
+          <div className="mt-[2px] flex min-w-0 flex-wrap items-center gap-x-[6px] gap-y-[3px] text-xs text-muted">
             <span className="whitespace-nowrap">{formatRelativeDate(islem.islem_tarihi)}</span>
             {islem.kategori && (
-              <span className="truncate rounded-[6px] bg-[#EBEBEB] px-[7px] py-[2px] text-[10.5px] font-semibold text-[#555]">
+              <span className="max-w-full truncate rounded-[6px] bg-[#EBEBEB] px-[7px] py-[2px] text-[10.5px] font-semibold text-[#555]">
                 {islem.kategori.label}
               </span>
             )}

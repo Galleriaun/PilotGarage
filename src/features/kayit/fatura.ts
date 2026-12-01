@@ -129,3 +129,92 @@ export function ayEtiketi(ay: string): string {
   const [y, m] = ay.split('-')
   return `${AYLAR[Number(m) - 1]} ${y}`
 }
+
+// ── 067: müşteri tipi ──────────────────────────────────────────
+
+export type MusteriTipi = 'BIREYSEL' | 'ARABAM' | 'KURUMSAL' | 'GALERI' | 'SIGORTA'
+export const MUSTERI_TIPLERI: { value: MusteriTipi; label: string }[] = [
+  { value: 'BIREYSEL', label: 'Bireysel' },
+  { value: 'ARABAM', label: 'Arabam.com' },
+  { value: 'KURUMSAL', label: 'Kurumsal Cari' },
+  { value: 'GALERI', label: 'Galeri / Bayi' },
+  { value: 'SIGORTA', label: 'Sigorta' },
+]
+export function musteriTipiLabel(v: string | null | undefined): string | null {
+  return MUSTERI_TIPLERI.find((m) => m.value === v)?.label ?? null
+}
+
+// ── 067: gider belgesi ─────────────────────────────────────────
+
+export type BelgeTuru = 'FATURA' | 'FIS' | 'BELGESIZ'
+export const BELGE_TURLERI: { value: BelgeTuru; label: string }[] = [
+  { value: 'FATURA', label: 'Fatura' },
+  { value: 'FIS', label: 'Fiş' },
+  { value: 'BELGESIZ', label: 'Belgesiz' },
+]
+export const BELGE_NO_MAX = 40
+
+export interface GiderBelgeAlanlari {
+  belge_turu: BelgeTuru | null
+  belge_no: string | null
+  kdv_orani: KdvOrani | null
+}
+
+/**
+ * Gider belgesi → DB alanları. Belge seçilmediyse hepsi null; KDV yalnızca
+ * faturada anlamlı (indirilecek KDV'ye yalnızca fatura girer); belge no
+ * fatura ve fişte tutulur, belgesizde atılır.
+ */
+export function giderBelgeAlanlari(f: {
+  belge: BelgeTuru | null
+  no: string
+  oran: KdvOrani
+}): { ok: true; alanlar: GiderBelgeAlanlari } | { ok: false; hata: string } {
+  if (f.belge === null) return { ok: true, alanlar: { belge_turu: null, belge_no: null, kdv_orani: null } }
+  const no = f.no.trim()
+  if (no.length > BELGE_NO_MAX) {
+    return { ok: false, hata: `Belge numarası en fazla ${BELGE_NO_MAX} karakter olabilir.` }
+  }
+  return {
+    ok: true,
+    alanlar: {
+      belge_turu: f.belge,
+      belge_no: f.belge === 'BELGESIZ' || no === '' ? null : no,
+      kdv_orani: f.belge === 'FATURA' ? f.oran : null,
+    },
+  }
+}
+
+// ── 067: ödenecek KDV (v_kdv_ozet_aylik) ───────────────────────
+
+export interface OdenecekKdvSatir {
+  ay: string
+  hesaplanan_kdv: number | string
+  indirilecek_kdv: number | string
+  odenecek_kdv: number | string
+  satis_fatura_adet: number
+  alis_fatura_adet: number
+}
+
+export interface OdenecekKdv {
+  ay: string
+  hesaplanan: number
+  indirilecek: number
+  odenecek: number
+  satisAdet: number
+  alisAdet: number
+}
+
+/** v_kdv_ozet_aylik → kuruş, yeni ay önce. Eksi ödenecek = devreden KDV. */
+export function odenecekKdvOzeti(rows: OdenecekKdvSatir[]): OdenecekKdv[] {
+  return rows
+    .map((r) => ({
+      ay: r.ay,
+      hesaplanan: numericStringToKurus(r.hesaplanan_kdv),
+      indirilecek: numericStringToKurus(r.indirilecek_kdv),
+      odenecek: numericStringToKurus(r.odenecek_kdv),
+      satisAdet: r.satis_fatura_adet,
+      alisAdet: r.alis_fatura_adet,
+    }))
+    .sort((a, b) => b.ay.localeCompare(a.ay))
+}

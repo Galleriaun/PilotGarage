@@ -3,7 +3,7 @@ import { supabase } from '../../lib/supabase'
 import { compressPhoto } from '../../lib/image'
 import { tumSayfalar } from '../../lib/sayfala'
 import type { Kayit, KayitDurum, KayitFields, KayitFinansAlanlari, Paket } from './types'
-import type { FaturaAlanlari, KdvSatir } from './fatura'
+import type { FaturaAlanlari, KdvSatir, OdenecekKdvSatir } from './fatura'
 
 // gelirler: RLS hides islemler from Personel — the embed just comes back
 // empty for them, which is fine (the Onay label is a finance-only feature).
@@ -230,6 +230,23 @@ export function useKdvAylik(businessId: string) {
         .order('ay', { ascending: false })
       if (error) throw error
       return data as KdvSatir[]
+    },
+    enabled: businessId !== '',
+  })
+}
+
+/** Ödenecek KDV tahmini (067 v_kdv_ozet_aylik) — finans-only. */
+export function useOdenecekKdv(businessId: string) {
+  return useQuery({
+    queryKey: ['kdv-aylik', businessId, 'odenecek'],
+    queryFn: async (): Promise<OdenecekKdvSatir[]> => {
+      const { data, error } = await supabase
+        .from('v_kdv_ozet_aylik')
+        .select('ay, hesaplanan_kdv, indirilecek_kdv, odenecek_kdv, satis_fatura_adet, alis_fatura_adet')
+        .eq('business_id', businessId)
+        .order('ay', { ascending: false })
+      if (error) throw error
+      return data as OdenecekKdvSatir[]
     },
     enabled: businessId !== '',
   })

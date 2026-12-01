@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { MUSTERI_TIPLERI, type MusteriTipi } from './fatura'
 import { formatTL, numericStringToKurus } from '../../lib/money'
 import type { KayitDurum, Paket } from './types'
 import { DURUM_META } from './durum'
@@ -269,6 +270,37 @@ export function PaketDropdown({
           </div>
         </>
       )}
+    </div>
+  )
+}
+
+/** Müşteri tipi seçici (067) — seçili olana tekrar dokunmak seçimi kaldırır. */
+export function MusteriTipiSecici({
+  value,
+  onChange,
+}: {
+  value: string | null
+  onChange: (v: MusteriTipi | null) => void
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {MUSTERI_TIPLERI.map((m) => {
+        const selected = value === m.value
+        return (
+          <button
+            key={m.value}
+            type="button"
+            onClick={() => onChange(selected ? null : m.value)}
+            className="cursor-pointer rounded-full px-[14px] py-[8px] text-[13px] font-semibold"
+            style={{
+              background: selected ? 'var(--seg-on)' : 'var(--seg)',
+              color: selected ? 'var(--seg-fg-on)' : 'var(--seg-fg)',
+            }}
+          >
+            {m.label}
+          </button>
+        )
+      })}
     </div>
   )
 }

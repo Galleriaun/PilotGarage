@@ -7,7 +7,7 @@ import { kurusToInput, numericStringToKurus } from '../../lib/money'
 import { canSeeFinance } from '../../lib/rbac'
 import type { OdemeYontemi } from '../../lib/types'
 import { useCreateKayit, usePaketler } from './api'
-import { PaketDropdown, SaatDropdown } from './components'
+import { MusteriTipiSecici, PaketDropdown, SaatDropdown } from './components'
 import { DURUM_ORDER, DURUM_META, DURUM_SEGMENT_META } from './durum'
 import { buildFinansAlanlari, gelirBaseKurus, YONTEM_LABELS } from './finans'
 import KomisyonBankaSecici from '../../components/ui/KomisyonBankaSecici'
@@ -44,6 +44,7 @@ export default function YeniKayit() {
 
   const [musteriAdi, setMusteriAdi] = useState('')
   const [musteriTel, setMusteriTel] = useState('') // ulusal kısım "5XXXXXXXXX"
+  const [musteriTipi, setMusteriTipi] = useState<string | null>(null) // 067
   const [plaka, setPlaka] = useState('')
   const [marka, setMarka] = useState('')
   const [model, setModel] = useState('')
@@ -146,6 +147,7 @@ export default function YeniKayit() {
           baslangic_saati: baslangicSaati,
           bitis_saati: bitisSaati,
           notlar: notlar.trim(),
+          musteri_tipi: musteriTipi,
         },
         durum,
         photos: photos.map((p) => p.file),
@@ -201,6 +203,11 @@ export default function YeniKayit() {
                 />
               </div>
             </div>
+          </div>
+
+          <div>
+            <FieldLabel>MÜŞTERİ TİPİ</FieldLabel>
+            <MusteriTipiSecici value={musteriTipi} onChange={setMusteriTipi} />
           </div>
 
           <div>

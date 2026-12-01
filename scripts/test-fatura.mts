@@ -7,7 +7,10 @@ import {
   aylikKdvOzeti,
   faturaDogrula,
   faturaKesilmemisler,
+  giderBelgeAlanlari,
   kdvKurus,
+  MUSTERI_TIPLERI,
+  odenecekKdvOzeti,
 } from '../src/features/kayit/fatura.ts'
 
 let n = 0
@@ -65,5 +68,32 @@ t(() => assert.deepEqual(ozet[1].toplam, { adet: 2, brut: 240000, kdv: 40000, ma
 t(() => assert.deepEqual(aylikKdvOzeti([]), []))
 t(() => assert.equal(ayEtiketi('2026-01-01'), 'Ocak 2026'))
 t(() => assert.equal(ayEtiketi('2026-08-01'), 'Ağustos 2026'))
+
+// ── gider belgesi (067): belge yoksa hepsi null; KDV yalnızca faturada; no fiş/faturada ──
+t(() => assert.deepEqual(giderBelgeAlanlari({ belge: null, no: 'X', oran: 20 }),
+  { ok: true, alanlar: { belge_turu: null, belge_no: null, kdv_orani: null } }))
+t(() => assert.deepEqual(giderBelgeAlanlari({ belge: 'FATURA', no: '  A-1 ', oran: 10 }),
+  { ok: true, alanlar: { belge_turu: 'FATURA', belge_no: 'A-1', kdv_orani: 10 } }))
+t(() => assert.deepEqual(giderBelgeAlanlari({ belge: 'FIS', no: '77', oran: 20 }),
+  { ok: true, alanlar: { belge_turu: 'FIS', belge_no: '77', kdv_orani: null } }))
+t(() => assert.deepEqual(giderBelgeAlanlari({ belge: 'BELGESIZ', no: '77', oran: 20 }),
+  { ok: true, alanlar: { belge_turu: 'BELGESIZ', belge_no: null, kdv_orani: null } }))
+t(() => assert.deepEqual(giderBelgeAlanlari({ belge: 'FATURA', no: '', oran: 20 }),
+  { ok: true, alanlar: { belge_turu: 'FATURA', belge_no: null, kdv_orani: 20 } }))
+t(() => assert.deepEqual(giderBelgeAlanlari({ belge: 'FATURA', no: 'x'.repeat(41), oran: 20 }),
+  { ok: false, hata: 'Belge numarası en fazla 40 karakter olabilir.' }))
+
+// ── müşteri tipleri (067) ──
+t(() => assert.deepEqual(MUSTERI_TIPLERI.map((m) => m.value), ['BIREYSEL', 'ARABAM', 'KURUMSAL', 'GALERI', 'SIGORTA']))
+
+// ── ödenecek KDV (067 v_kdv_ozet_aylik): kuruş, yeni ay önce, eksi = devreden ──
+const okdv = odenecekKdvOzeti([
+  { ay: '2026-10-01', hesaplanan_kdv: '400.00', indirilecek_kdv: '500.00', odenecek_kdv: '-100.00', satis_fatura_adet: 2, alis_fatura_adet: 3 },
+  { ay: '2026-11-01', hesaplanan_kdv: 200, indirilecek_kdv: 50.5, odenecek_kdv: 149.5, satis_fatura_adet: 1, alis_fatura_adet: 1 },
+])
+t(() => assert.deepEqual(okdv.map((r) => [r.ay, r.hesaplanan, r.indirilecek, r.odenecek]), [
+  ['2026-11-01', 20000, 5050, 14950],
+  ['2026-10-01', 40000, 50000, -10000],
+]))
 
 console.log(`fatura: ALL TESTS PASSED (${n})`)

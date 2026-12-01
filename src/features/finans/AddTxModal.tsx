@@ -3,7 +3,17 @@ import * as Dialog from '@radix-ui/react-dialog'
 import KomisyonBankaSecici from '../../components/ui/KomisyonBankaSecici'
 import { parseTLToKurus } from '../../lib/money'
 import type { OdemeYontemi } from '../../lib/types'
+import {
+  BELGE_NO_MAX,
+  BELGE_TURLERI,
+  KDV_ORANLARI,
+  giderBelgeAlanlari,
+  kdvKurus,
+  type BelgeTuru,
+  type KdvOrani,
+} from '../kayit/fatura'
 import { ChevronDownIcon } from '../kayit/icons'
+import { formatTL } from '../../lib/money'
 import { GunDropdown } from '../yonetim/shared'
 import { useAddIslem, useKategoriler } from './api'
 import { ODEME_YONTEMI_LABELS, type IslemTur } from './types'
@@ -48,6 +58,10 @@ export default function AddTxModal({ open, tur, businessId, onClose }: AddTxModa
   const [odemeYontemi, setOdemeYontemi] = useState<OdemeYontemi | null>(null)
   const [komisyon, setKomisyon] = useState('') // KK only — separate gider on approval
   const [gun, setGun] = useState(0) // 0 = bir kez, 1–28 = her ay o gün otomatik
+  // 067: gider belgesi (yalnızca GİDER) — fatura ise KDV indirilecek KDV'ye girer
+  const [belge, setBelge] = useState<BelgeTuru | null>(null)
+  const [belgeNo, setBelgeNo] = useState('')
+  const [kdvOran, setKdvOran] = useState<KdvOrani>(20)
   const [error, setError] = useState('')
 
   const options = kategoriler.filter((k) => k.tur === tur)
@@ -61,6 +75,9 @@ export default function AddTxModal({ open, tur, businessId, onClose }: AddTxModa
     setOdemeYontemi(null)
     setKomisyon('')
     setGun(0)
+    setBelge(null)
+    setBelgeNo('')
+    setKdvOran(20)
     setError('')
   }
 
@@ -93,8 +110,14 @@ export default function AddTxModal({ open, tur, businessId, onClose }: AddTxModa
         return
       }
     }
+    const belgeSonuc = giderBelgeAlanlari({ belge: tur === 'GIDER' ? belge : null, no: belgeNo, oran: kdvOran })
+    if (!belgeSonuc.ok) {
+      setError(belgeSonuc.hata)
+      return
+    }
     try {
       await addIslem.mutateAsync({
+        belge: belgeSonuc.alanlar,
         businessId,
         tur,
         kurus,
@@ -240,6 +263,75 @@ export default function AddTxModal({ open, tur, businessId, onClose }: AddTxModa
                     İşlem kasaya işlendiğinde komisyon ayrı bir gider olarak düşülür
                     {gun > 0 ? ' — tekrarlanan işlemde her seferinde' : ''}.
                   </p>
+                </div>
+              )}
+
+              {tur === 'GIDER' && (
+                <div>
+                  <div className={fieldLabelCls}>BELGE — İSTEĞE BAĞLI</div>
+                  <div className="flex gap-2">
+                    {BELGE_TURLERI.map((b) => {
+                      const selected = belge === b.value
+                      return (
+                        <button
+                          key={b.value}
+                          type="button"
+                          // seçili olana tekrar dokunmak seçimi kaldırır (belge yok)
+                          onClick={() => setBelge(selected ? null : b.value)}
+                          className="flex-1 cursor-pointer rounded-[12px] border-[1.5px] py-[11px] text-center text-[13px] font-semibold"
+                          style={{
+                            background: selected ? 'var(--seg-on)' : 'var(--seg)',
+                            borderColor: selected ? 'var(--seg-on)' : 'var(--seg)',
+                            color: selected ? 'var(--seg-fg-on)' : 'var(--seg-fg)',
+                          }}
+                        >
+                          {b.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  {(belge === 'FATURA' || belge === 'FIS') && (
+                    <input
+                      type="text"
+                      placeholder={belge === 'FATURA' ? 'Fatura no' : 'Fiş no'}
+                      value={belgeNo}
+                      maxLength={BELGE_NO_MAX}
+                      autoCapitalize="characters"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      onChange={(e) => setBelgeNo(e.target.value)}
+                      className={`${inputCls} mt-2`}
+                    />
+                  )}
+                  {belge === 'FATURA' && (
+                    <>
+                      <div className={`${fieldLabelCls} mt-3`}>KDV ORANI</div>
+                      <div className="flex gap-2">
+                        {KDV_ORANLARI.map((o) => (
+                          <button
+                            key={o}
+                            type="button"
+                            onClick={() => setKdvOran(o)}
+                            className="flex-1 cursor-pointer rounded-[10px] py-[9px] text-[13px] font-semibold"
+                            style={{
+                              background: kdvOran === o ? 'var(--seg-on)' : 'var(--seg)',
+                              color: kdvOran === o ? 'var(--seg-fg-on)' : 'var(--seg-fg)',
+                            }}
+                          >
+                            %{o}
+                          </button>
+                        ))}
+                      </div>
+                      {(() => {
+                        const k = parseTLToKurus(amount)
+                        return k !== null && k > 0 ? (
+                          <p className="mt-[6px] text-xs leading-relaxed text-faint">
+                            Tutar KDV dâhil — indirilecek KDV {formatTL(kdvKurus(k, kdvOran))}
+                          </p>
+                        ) : null
+                      })()}
+                    </>
+                  )}
                 </div>
               )}
 

@@ -19,7 +19,8 @@ import {
   useUpdateDurum,
   useUpdateKayit,
 } from './api'
-import { PaketDropdown, SaatDropdown, paketFullLabel, saatLabel } from './components'
+import { MusteriTipiSecici, PaketDropdown, SaatDropdown, paketFullLabel, saatLabel } from './components'
+import { musteriTipiLabel } from './fatura'
 import { DURUM_META, DURUM_MENU_META, DURUM_ORDER } from './durum'
 import { buildFinansAlanlari, gelirBaseKurus, YONTEM_LABELS } from './finans'
 import KomisyonBankaSecici from '../../components/ui/KomisyonBankaSecici'
@@ -188,6 +189,7 @@ export default function KayitDetay() {
       baslangic_saati: kayit.baslangic_saati,
       bitis_saati: kayit.bitis_saati,
       notlar: kayit.notlar,
+      musteri_tipi: kayit.musteri_tipi ?? null,
     })
     setFinansTutar(kayit.tutar != null ? kurusToInput(numericStringToKurus(kayit.tutar)) : '')
     setFinansYontem(kayit.odeme_yontemi)
@@ -513,7 +515,14 @@ export default function KayitDetay() {
         ) : (
           <div className="mb-[2px] flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-base font-bold text-ink">{kayit.musteri_adi || '—'}</p>
+              <p className="text-base font-bold text-ink">
+                {kayit.musteri_adi || '—'}
+                {musteriTipiLabel(kayit.musteri_tipi) && (
+                  <span className="ml-2 align-middle text-[12px] font-semibold text-muted">
+                    {musteriTipiLabel(kayit.musteri_tipi)}
+                  </span>
+                )}
+              </p>
               {isTelComplete(kayit.musteri_tel) && (
                 <p className="mt-[1px] text-[13px] text-muted">
                   {formatTelDisplay(kayit.musteri_tel)}
@@ -529,6 +538,15 @@ export default function KayitDetay() {
                 <PhoneIcon size={17} color="#fff" />
               </a>
             )}
+          </div>
+        )}
+        {editing && draft && (
+          <div className="mb-2 rounded-[14px] bg-card px-4 py-[10px]">
+            <div className="mb-2 text-[11px] font-bold tracking-[0.5px] text-faint">MÜŞTERİ TİPİ</div>
+            <MusteriTipiSecici
+              value={draft.musteri_tipi}
+              onChange={(v) => setDraft({ ...draft, musteri_tipi: v })}
+            />
           </div>
         )}
         <p className="mb-6 text-[15px] text-muted">{subtitleParts.join(' · ') || '—'}</p>

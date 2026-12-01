@@ -4,6 +4,7 @@ import { istanbulTodayISO, nextOccurrenceAfterISO } from '../../lib/dates'
 import { kurusToNumericString, numericStringToKurus } from '../../lib/money'
 import { tumSayfalar } from '../../lib/sayfala'
 import { eskidenYeniye } from '../../lib/siralama'
+import type { GiderBelgeAlanlari } from '../kayit/fatura'
 import type { OdemeYontemi } from '../../lib/types'
 import type { ExcelFiltre } from './excel'
 import type {
@@ -239,6 +240,9 @@ export interface AddIslemInput {
   /** KREDI_KARTI only (033): deducted as a separate gider on approval;
    *  a recurring rule repeats the deduction every period. */
   komisyonKurus: number | null
+  /** 067: gider belgesi — yalnızca bu tek işleme yazılır (tekrar kuralına değil:
+   *  her dönemin faturası ayrıdır). Hepsi null ise hiç gönderilmez. */
+  belge?: GiderBelgeAlanlari
 }
 
 export function useAddIslem() {
@@ -287,6 +291,7 @@ export function useAddIslem() {
         tekrar_kural_id: tekrarKuralId,
         komisyon:
           input.komisyonKurus !== null ? kurusToNumericString(input.komisyonKurus) : null,
+        ...(input.belge && input.belge.belge_turu !== null ? input.belge : {}),
       })
       if (islemError) {
         // compensate: never leave an orphaned recurring rule that the cron

@@ -3,13 +3,13 @@ import { useNavigate } from 'react-router'
 import { useBusiness } from '../../app/providers/BusinessProvider'
 import { formatDateDots } from '../../lib/dates'
 import { formatTL, numericStringToKurus } from '../../lib/money'
-import { useKayitlar, useKdvAylik } from '../kayit/api'
-import { ayEtiketi, aylikKdvOzeti, faturaKesilmemisler } from '../kayit/fatura'
+import { useKayitlar, useKdvAylik, useOdenecekKdv } from '../kayit/api'
+import { ayEtiketi, aylikKdvOzeti, faturaKesilmemisler, odenecekKdvOzeti } from '../kayit/fatura'
 import type { Kayit } from '../kayit/types'
 import { FaturaIcon } from './FaturaIcon'
 import { ScreenHeader } from './shared'
 
-type Sekme = 'kesilmemis' | 'kdv'
+type Sekme = 'kesilmemis' | 'kdv' | 'odenecek'
 
 
 function Spinner() {
@@ -55,6 +55,7 @@ export default function FaturaKdv() {
 
   const kayitlarQ = useKayitlar(businessId)
   const kdvQ = useKdvAylik(businessId)
+  const odenecekQ = useOdenecekKdv(businessId)
 
   const kayitlar = kayitlarQ.data ?? []
   // 066 çalışmadan önce kolon yoktur: alan undefined gelir
@@ -62,6 +63,7 @@ export default function FaturaKdv() {
   const kesilmemis = faturaKesilmemisler(kayitlar)
   const toplamKesilmemis = kesilmemis.reduce((t, k) => t + (brutKurus(k) ?? 0), 0)
   const aylar = aylikKdvOzeti(kdvQ.data ?? [])
+  const odenecek = odenecekKdvOzeti(odenecekQ.data ?? [])
 
   return (
     <div className="screen-forward">
@@ -71,7 +73,8 @@ export default function FaturaKdv() {
         {(
           [
             ['kesilmemis', `Kesilmemiş${kesilmemis.length ? ` (${kesilmemis.length})` : ''}`],
-            ['kdv', 'Aylık KDV'],
+            ['kdv', 'Satış KDV'],
+            ['odenecek', 'Ödenecek'],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -129,6 +132,47 @@ export default function FaturaKdv() {
                 </button>
               )
             })}
+          </div>
+        )
+      ) : sekme === 'odenecek' ? (
+        odenecekQ.isPending ? (
+          <Spinner />
+        ) : odenecekQ.isError ? (
+          <Hata metin="Ödenecek KDV yüklenemedi — 067 migration'ı çalıştırıldı mı?" />
+        ) : odenecek.length === 0 ? (
+          <Bos
+            baslik="Henüz hesaplanacak KDV yok"
+            alt="Kesilen satış faturaları ve faturalı onaylı giderler ay ay burada karşılaştırılır."
+          />
+        ) : (
+          <div className="flex flex-col gap-[10px] px-6">
+            <div className="px-1 text-[12.5px] text-muted">
+              Tahmindir — beyannamenin yerini tutmaz. Hesaplanan: kesilen satış faturaları.
+              İndirilecek: faturalı, onaylı giderler (Gider Ekle → Belge: Fatura).
+            </div>
+            {odenecek.map((a) => (
+              <div key={a.ay} className="rounded-[14px] bg-card px-4 py-[14px]">
+                <div className="mb-2 flex items-baseline justify-between">
+                  <span className="text-[15px] font-bold text-ink">{ayEtiketi(a.ay)}</span>
+                  <span
+                    className="text-[16px] font-bold"
+                    style={{ color: a.odenecek < 0 ? 'var(--color-success, #15803D)' : undefined }}
+                  >
+                    {a.odenecek < 0
+                      ? `Devreden ${formatTL(-a.odenecek, { decimals: 2 })}`
+                      : formatTL(a.odenecek, { decimals: 2 })}
+                  </span>
+                </div>
+                <div className="flex justify-between py-[3px] text-[12.5px] text-muted">
+                  <span>Hesaplanan KDV · {a.satisAdet} satış faturası</span>
+                  <span>{formatTL(a.hesaplanan, { decimals: 2 })}</span>
+                </div>
+                <div className="flex justify-between py-[3px] text-[12.5px] text-muted">
+                  <span>İndirilecek KDV · {a.alisAdet} gider faturası</span>
+                  <span>−{formatTL(a.indirilecek, { decimals: 2 })}</span>
+                </div>
+              </div>
+            ))}
           </div>
         )
       ) : kdvQ.isPending ? (
