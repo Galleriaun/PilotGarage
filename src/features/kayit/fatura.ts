@@ -218,3 +218,27 @@ export function odenecekKdvOzeti(rows: OdenecekKdvSatir[]): OdenecekKdv[] {
     }))
     .sort((a, b) => b.ay.localeCompare(a.ay))
 }
+
+// ── 068: Cari (Vadeli) kayıt ───────────────────────────────────
+
+interface VadeliKayit {
+  durum: string
+  cari_isletme_id?: string | null
+  vadeli_borc?: { kasa_durumu: 'YOK' | 'BEKLIYOR' | 'YANSIDI' }[]
+}
+
+/** Vadeli kaydın borcu kasaya girdi mi (tahsil edilip onaylandı = YANSIDI). */
+export function vadeliTahsilEdildi(k: VadeliKayit): boolean {
+  return (k.vadeli_borc ?? []).some((b) => b.kasa_durumu === 'YANSIDI')
+}
+
+/** Kayıt Detay'daki vadeli durum satırı. */
+export function vadeliDurumLabel(k: VadeliKayit): string {
+  const borc = k.vadeli_borc?.[0]
+  if (borc) {
+    if (borc.kasa_durumu === 'YANSIDI') return 'Tahsil edildi'
+    if (borc.kasa_durumu === 'BEKLIYOR') return 'Tahsilat onay bekliyor'
+    return 'Tahsil edilmedi'
+  }
+  return k.durum === 'TAMAMLANDI' ? 'Borç yazılmadı (tutar yok)' : 'Tamamlanınca cariye borç yazılır'
+}

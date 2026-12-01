@@ -7,7 +7,7 @@ import { kurusToInput, numericStringToKurus } from '../../lib/money'
 import { canSeeFinance } from '../../lib/rbac'
 import type { OdemeYontemi } from '../../lib/types'
 import { useCreateKayit, usePaketler } from './api'
-import { MusteriTipiSecici, PaketDropdown, SaatDropdown } from './components'
+import { MusteriTipiSecici, PaketDropdown, SaatDropdown, VadeliCariSecici } from './components'
 import { DURUM_ORDER, DURUM_META, DURUM_SEGMENT_META } from './durum'
 import { buildFinansAlanlari, gelirBaseKurus, YONTEM_LABELS } from './finans'
 import KomisyonBankaSecici from '../../components/ui/KomisyonBankaSecici'
@@ -61,6 +61,8 @@ export default function YeniKayit() {
   const [tutar, setTutar] = useState('')
   const [odemeYontemi, setOdemeYontemi] = useState<OdemeYontemi | null>(null)
   const [komisyon, setKomisyon] = useState('')
+  // 068 Cari (Vadeli): null = vadeli değil, '' = vadeli ama cari seçilmedi
+  const [cariId, setCariId] = useState<string | null>(null)
   const [photos, setPhotos] = useState<PhotoDraft[]>([])
   const [error, setError] = useState('')
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -122,7 +124,7 @@ export default function YeniKayit() {
     // Finans alanları (034): tutar override + yöntem + komisyon
     let finans: KayitFinansAlanlari | undefined
     if (isFinance) {
-      const res = buildFinansAlanlari({ paketId, tutar, odemeYontemi, komisyon })
+      const res = buildFinansAlanlari({ paketId, tutar, odemeYontemi, komisyon, cariIsletmeId: cariId })
       if ('error' in res) {
         setError(res.error)
         return
@@ -315,14 +317,17 @@ export default function YeniKayit() {
 
               <div>
                 <FieldLabel>ÖDEME YÖNTEMİ</FieldLabel>
-                <div className="flex gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   {(['NAKIT', 'KREDI_KARTI', 'HAVALE'] as const).map((y) => {
-                    const selected = odemeYontemi === y
+                    const selected = cariId === null && odemeYontemi === y
                     return (
                       <button
                         key={y}
                         type="button"
-                        onClick={() => setOdemeYontemi(y)}
+                        onClick={() => {
+                          setOdemeYontemi(y)
+                          setCariId(null)
+                        }}
                         className="flex-1 cursor-pointer rounded-[12px] border-[1.5px] py-3 text-center text-[13px] font-semibold"
                         style={{
                           background: selected ? 'var(--seg-on)' : 'var(--seg)',
@@ -334,10 +339,29 @@ export default function YeniKayit() {
                       </button>
                     )
                   })}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOdemeYontemi(null)
+                      setKomisyon('')
+                      setCariId((c) => c ?? '')
+                    }}
+                    className="flex-1 cursor-pointer rounded-[12px] border-[1.5px] py-3 text-center text-[13px] font-semibold"
+                    style={{
+                      background: cariId !== null ? 'var(--seg-on)' : 'var(--seg)',
+                      borderColor: cariId !== null ? 'var(--seg-on)' : 'var(--color-inputline)',
+                      color: cariId !== null ? 'var(--seg-fg-on)' : 'var(--seg-fg)',
+                    }}
+                  >
+                    Cari (Vadeli)
+                  </button>
                 </div>
+                {cariId !== null && (
+                  <VadeliCariSecici businessId={businessId} value={cariId} onChange={setCariId} />
+                )}
               </div>
 
-              {odemeYontemi === 'KREDI_KARTI' && (
+              {cariId === null && odemeYontemi === 'KREDI_KARTI' && (
                 <div>
                   <FieldLabel>KOMİSYON (₺)</FieldLabel>
                   <KomisyonBankaSecici

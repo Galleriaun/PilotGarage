@@ -46,6 +46,10 @@ export interface Kayit {
   kdv_orani?: number
   /** 067 müşteri tipi — kolon yoksa undefined */
   musteri_tipi?: string | null
+  /** 068 Cari (Vadeli): bağlı cari (embed) ve ondan doğan borcun durumu */
+  cari_isletme_id?: string | null
+  cari?: { id: string; name: string } | null
+  vadeli_borc?: { kasa_durumu: 'YOK' | 'BEKLIYOR' | 'YANSIDI' }[]
   /** Set = a silme isteği is waiting in the Onay queue (013). RPC-only. */
   silme_talebi_by: string | null
   silme_talebi_at: string | null
@@ -81,4 +85,6 @@ export interface KayitFinansAlanlari {
   tutar: string | null
   odeme_yontemi: OdemeYontemi | null
   komisyon: string | null
+  /** 068 Cari (Vadeli) — null = vadeli değil */
+  cari_isletme_id: string | null
 }

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { vadeliTahsilEdildi } from './fatura'
 import { useNavigate } from 'react-router'
 import { useBusiness } from '../../app/providers/BusinessProvider'
 import { formatCreatedStamp, formatRelativeDate } from '../../lib/dates'
@@ -22,6 +23,8 @@ const FILTERS: { key: Filter; label: string }[] = [
 /** Geliri henüz onaylanmamış kayıt — kart rozetiyle AYNI kural (tek kaynak,
  *  böylece "Onaylanmadı" rozetli her kart filtrede de görünür). */
 function isOnaylanmamis(k: Kayit): boolean {
+  // 068: vadeli kaydın parası kasaya cari tahsilatıyla girer (kayıt geliri yok)
+  if (k.cari_isletme_id) return !vadeliTahsilEdildi(k)
   return !k.gelirler.some((g) => g.durum === 'ONAYLANDI')
 }
 

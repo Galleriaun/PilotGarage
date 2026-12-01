@@ -19,8 +19,8 @@ import {
   useUpdateDurum,
   useUpdateKayit,
 } from './api'
-import { MusteriTipiSecici, PaketDropdown, SaatDropdown, paketFullLabel, saatLabel } from './components'
-import { musteriTipiLabel } from './fatura'
+import { MusteriTipiSecici, PaketDropdown, SaatDropdown, VadeliCariSecici, paketFullLabel, saatLabel } from './components'
+import { musteriTipiLabel, vadeliDurumLabel } from './fatura'
 import { DURUM_META, DURUM_MENU_META, DURUM_ORDER } from './durum'
 import { buildFinansAlanlari, gelirBaseKurus, YONTEM_LABELS } from './finans'
 import KomisyonBankaSecici from '../../components/ui/KomisyonBankaSecici'
@@ -91,6 +91,8 @@ export default function KayitDetay() {
   const [finansTutar, setFinansTutar] = useState('')
   const [finansYontem, setFinansYontem] = useState<OdemeYontemi | null>(null)
   const [finansKomisyon, setFinansKomisyon] = useState('')
+  // 068 Cari (Vadeli): null = vadeli değil, '' = vadeli ama cari seçilmedi
+  const [finansCari, setFinansCari] = useState<string | null>(null)
 
   const [photoIndex, setPhotoIndex] = useState(0)
   const [lightbox, setLightbox] = useState(false)
@@ -154,7 +156,10 @@ export default function KayitDetay() {
   // Para alanları yalnızca gelir henüz doğmadan (aktif işlem yokken) düzenlenir;
   // gelir oluştuktan sonra değişiklik mevcut işlemi etkilemez.
   const hasActiveGelir = kayit.gelirler.some((g) => g.durum !== 'REDDEDILDI')
-  const canEditFinans = isFinance && !hasActiveGelir
+  // 068: tamamlanmış vadeli kaydın borcu cariye yazılmıştır — DB de cari
+  // değişikliğini reddeder; para alanları kilitlenir (durum geri alınınca açılır)
+  const vadeliBorcYazildi = Boolean(kayit.cari_isletme_id) && kayit.durum === 'TAMAMLANDI'
+  const canEditFinans = isFinance && !hasActiveGelir && !vadeliBorcYazildi
 
   // Komisyon oranı: saklanan komisyon TL'sinin geliri doğuran tutara oranı.
   // Tutar girilmediyse gelir paket fiyatından doğar (kayit_tamamlandi_islem,
@@ -193,6 +198,7 @@ export default function KayitDetay() {
     })
     setFinansTutar(kayit.tutar != null ? kurusToInput(numericStringToKurus(kayit.tutar)) : '')
     setFinansYontem(kayit.odeme_yontemi)
+    setFinansCari(kayit.cari_isletme_id ?? null)
     setFinansKomisyon(
       kayit.komisyon != null ? kurusToInput(numericStringToKurus(kayit.komisyon)) : '',
     )
@@ -233,6 +239,7 @@ export default function KayitDetay() {
           tutar: finansTutar,
           odemeYontemi: finansYontem,
           komisyon: finansKomisyon,
+          cariIsletmeId: finansCari,
         },
         false, // edit: yöntem optional (blank still asked at Onay)
       )
@@ -666,7 +673,8 @@ export default function KayitDetay() {
             personelin işi değil (paket fiyatı zaten paket satırında görünüyor). */}
         {!editing &&
           isFinance &&
-          (kayit.tutar != null || kayit.odeme_yontemi != null || komisyonKurus !== null) && (
+          (kayit.tutar != null || kayit.odeme_yontemi != null || komisyonKurus !== null ||
+            Boolean(kayit.cari_isletme_id)) && (
             // flex-wrap + basis-full: MOBİLDE komisyon varsa yöntem kartı kendi
             // satırına iner (yarım genişlikte yöntem + komisyon sığmıyor);
             // md: üstünde yer bol, md:basis-0 ile TUTAR'la yan yana döner
@@ -683,8 +691,17 @@ export default function KayitDetay() {
                 {/* metin uzarsa taşmak yerine alt satıra sarsın */}
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-[2px]">
                   <span className="text-[15px] font-semibold text-ink">
-                    {kayit.odeme_yontemi ? YONTEM_LABELS[kayit.odeme_yontemi] : '—'}
+                    {kayit.cari_isletme_id
+                      ? `Cari (Vadeli)${kayit.cari ? ` · ${kayit.cari.name}` : ''}`
+                      : kayit.odeme_yontemi
+                        ? YONTEM_LABELS[kayit.odeme_yontemi]
+                        : '—'}
                   </span>
+                  {kayit.cari_isletme_id && (
+                    <span className="text-[12.5px] font-medium text-muted">
+                      {vadeliDurumLabel(kayit)}
+                    </span>
+                  )}
                   {komisyonKurus !== null && (
                     <span className="text-[12.5px] font-medium text-muted">
                       {/* Oran + TL her iki boyutta da görünür; yalnızca
@@ -737,14 +754,17 @@ export default function KayitDetay() {
               <div className="mb-[8px] text-[11px] font-bold tracking-[0.5px] text-faint">
                 ÖDEME YÖNTEMİ
               </div>
-              <div className="flex gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 {(['NAKIT', 'KREDI_KARTI', 'HAVALE'] as const).map((y) => {
-                  const selected = finansYontem === y
+                  const selected = finansCari === null && finansYontem === y
                   return (
                     <button
                       key={y}
                       type="button"
-                      onClick={() => setFinansYontem(selected ? null : y)}
+                      onClick={() => {
+                        setFinansCari(null)
+                        setFinansYontem(selected ? null : y)
+                      }}
                       className="flex-1 cursor-pointer rounded-[10px] border-[1.5px] py-[10px] text-center text-[13px] font-semibold"
                       style={{
                         background: selected ? 'var(--seg-on)' : 'var(--seg)',
@@ -756,10 +776,33 @@ export default function KayitDetay() {
                     </button>
                   )
                 })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (finansCari !== null) {
+                      setFinansCari(null) // seçiliye dokunmak kaldırır
+                      return
+                    }
+                    setFinansYontem(null)
+                    setFinansKomisyon('')
+                    setFinansCari('')
+                  }}
+                  className="flex-1 cursor-pointer rounded-[10px] border-[1.5px] py-[10px] text-center text-[13px] font-semibold"
+                  style={{
+                    background: finansCari !== null ? 'var(--seg-on)' : 'var(--seg)',
+                    borderColor: finansCari !== null ? 'var(--seg-on)' : 'var(--color-inputline)',
+                    color: finansCari !== null ? 'var(--seg-fg-on)' : 'var(--seg-fg)',
+                  }}
+                >
+                  Cari (Vadeli)
+                </button>
               </div>
+              {finansCari !== null && (
+                <VadeliCariSecici businessId={kayit.business_id} value={finansCari} onChange={setFinansCari} />
+              )}
             </div>
 
-            {finansYontem === 'KREDI_KARTI' && (
+            {finansCari === null && finansYontem === 'KREDI_KARTI' && (
               <div className="mb-3 rounded-[14px] bg-card px-4 py-[14px]">
                 <div className="mb-1 text-[11px] font-bold tracking-[0.5px] text-faint">
                   KOMİSYON (₺)
@@ -867,7 +910,8 @@ export default function KayitDetay() {
           </button>
         )}
 
-        {!editing && isYonetici && !kayit.silme_talebi_at && (
+        {/* 068: vadeli kayıtta gelir cari tahsilatıyla doğar — RPC de reddeder */}
+        {!editing && isYonetici && !kayit.silme_talebi_at && !kayit.cari_isletme_id && (
           <button
             type="button"
             onClick={() => {

@@ -1,4 +1,4 @@
-import { kurusToNumericString, numericStringToKurus, parseTLToKurus } from '../../lib/money'
+import { kurusToNumericString, numericStringToKurus, parseTLToKurus } from '../../lib/money.ts'
 import type { OdemeYontemi } from '../../lib/types'
 import type { KayitFinansAlanlari } from './types'
 
@@ -29,6 +29,9 @@ export interface FinansForm {
   tutar: string
   odemeYontemi: OdemeYontemi | null
   komisyon: string
+  /** 068 Cari (Vadeli): null = vadeli değil; '' = vadeli seçildi ama cari
+   *  seçilmedi; id = o cariye borç yazılır (yöntem tahsilatta seçilir). */
+  cariIsletmeId?: string | null
 }
 
 /**
@@ -44,8 +47,10 @@ export function buildFinansAlanlari(
   f: FinansForm,
   requireYontem = true,
 ): { finans: KayitFinansAlanlari } | { error: string } {
+  const vadeli = f.cariIsletmeId != null
+  if (vadeli && f.cariIsletmeId === '') return { error: 'Cari hesap seçin.' }
   const gelirDogar = Boolean(f.paketId) || f.tutar.trim() !== ''
-  if (requireYontem && gelirDogar && !f.odemeYontemi) {
+  if (!vadeli && requireYontem && gelirDogar && !f.odemeYontemi) {
     return { error: 'Ödeme yöntemi seçin.' }
   }
 
@@ -58,7 +63,7 @@ export function buildFinansAlanlari(
   }
 
   let komisyonNum: string | null = null
-  if (f.odemeYontemi === 'KREDI_KARTI' && f.komisyon.trim()) {
+  if (!vadeli && f.odemeYontemi === 'KREDI_KARTI' && f.komisyon.trim()) {
     const k = parseTLToKurus(f.komisyon)
     if (k === null || k < 0) return { error: 'Geçerli bir komisyon girin.' }
     if (tutarKurus !== null && k >= tutarKurus) {
@@ -67,5 +72,13 @@ export function buildFinansAlanlari(
     komisyonNum = kurusToNumericString(k)
   }
 
-  return { finans: { tutar: tutarNum, odeme_yontemi: f.odemeYontemi, komisyon: komisyonNum } }
+  return {
+    finans: {
+      tutar: tutarNum,
+      // vadeli kayıtta yöntem/komisyon YOK — DB CHECK'i de reddeder (068)
+      odeme_yontemi: vadeli ? null : f.odemeYontemi,
+      komisyon: vadeli ? null : komisyonNum,
+      cari_isletme_id: vadeli ? (f.cariIsletmeId as string) : null,
+    },
+  }
 }

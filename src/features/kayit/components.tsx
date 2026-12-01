@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useCariIsletmeler } from '../yonetim/api'
 import { MUSTERI_TIPLERI, type MusteriTipi } from './fatura'
 import { formatTL, numericStringToKurus } from '../../lib/money'
 import type { KayitDurum, Paket } from './types'
@@ -301,6 +302,44 @@ export function MusteriTipiSecici({
           </button>
         )
       })}
+    </div>
+  )
+}
+
+/**
+ * Cari (Vadeli) için cari hesap seçimi (068). `value` '' = henüz seçilmedi.
+ * Liste İşletmeler ekranıyla aynı sorgu (aynı query key → önbellek).
+ */
+export function VadeliCariSecici({
+  businessId,
+  value,
+  onChange,
+}: {
+  businessId: string
+  value: string
+  onChange: (id: string) => void
+}) {
+  const { data: cariler = [], isPending, isError } = useCariIsletmeler(businessId)
+  return (
+    <div className="mt-2">
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={isPending || isError}
+        className="w-full rounded-[12px] border-[1.5px] border-inputline bg-inputfill px-[12px] py-3 text-[15px] font-semibold text-ink outline-none"
+      >
+        <option value="">{isPending ? 'Yükleniyor…' : isError ? 'Cari hesaplar yüklenemedi' : 'Cari hesap seçin'}</option>
+        {cariler.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+          </option>
+        ))}
+      </select>
+      <p className="mt-[6px] text-xs leading-relaxed text-faint">
+        {!isPending && !isError && cariler.length === 0
+          ? 'Önce Finans → İşletmeler’den bir cari hesap ekleyin.'
+          : 'Kayıt tamamlanınca tutar bu cariye borç yazılır; kasaya, cari hesaptan "Ödeme Topla" ile tahsil edilip onaylanınca girer.'}
+      </p>
     </div>
   )
 }
