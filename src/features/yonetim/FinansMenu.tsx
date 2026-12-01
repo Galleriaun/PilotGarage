@@ -5,6 +5,7 @@ import { useAuth } from '../../app/providers/AuthProvider'
 import { useBusiness } from '../../app/providers/BusinessProvider'
 import { ChevronDownIcon } from '../kayit/icons'
 import { useBekleyenIstekTurleri } from './api'
+import { FaturaIcon } from './FaturaIcon'
 import {
   BuildingIcon,
   CalendarBoxIcon,
@@ -81,6 +82,13 @@ const ITEMS: MenuItem[] = [
     subtitle: 'Kira, fatura, abonelikler',
     iconBg: '#FFF7ED',
     icon: <CalendarBoxIcon />,
+  },
+  {
+    path: '/yonetim/fatura',
+    title: 'Fatura & KDV',
+    subtitle: 'Kesilmemiş faturalar, aylık KDV',
+    iconBg: '#F5F3FF',
+    icon: <FaturaIcon />,
   },
   {
     path: '/yonetim/mesai',

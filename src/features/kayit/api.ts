@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase'
 import { compressPhoto } from '../../lib/image'
 import { tumSayfalar } from '../../lib/sayfala'
 import type { Kayit, KayitDurum, KayitFields, KayitFinansAlanlari, Paket } from './types'
+import type { FaturaAlanlari, KdvSatir } from './fatura'
 
 // gelirler: RLS hides islemler from Personel — the embed just comes back
 // empty for them, which is fine (the Onay label is a finance-only feature).
@@ -188,6 +189,49 @@ export function useUpdateKayit() {
       void queryClient.invalidateQueries({ queryKey: ['kayitlar'] })
       void queryClient.invalidateQueries({ queryKey: ['kayit', id] })
     },
+  })
+}
+
+/** Fatura bilgisi (066). Finans-only — DB strip trigger'ı finans dışında yok sayar. */
+export function useUpdateKayitFatura() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, alanlar }: { id: string; alanlar: FaturaAlanlari }) => {
+      const { data, error } = await supabase
+        .from('kayitlar')
+        .update(alanlar)
+        .eq('id', id)
+        .select('id')
+      if (error) {
+        if ((error as { code?: string }).code === '23505') {
+          throw new Error('Bu fatura numarası bu işletmede zaten kullanılmış.')
+        }
+        throw error
+      }
+      if (!data || data.length === 0) throw new Error('Fatura kaydedilemedi — yetkiniz yok.')
+    },
+    onSuccess: (_data, { id }) => {
+      void queryClient.invalidateQueries({ queryKey: ['kayitlar'] })
+      void queryClient.invalidateQueries({ queryKey: ['kayit', id] })
+      void queryClient.invalidateQueries({ queryKey: ['kdv-aylik'] })
+    },
+  })
+}
+
+/** Aylık KDV özeti (066 v_kdv_aylik) — finans-only view, ay × oran satırları. */
+export function useKdvAylik(businessId: string) {
+  return useQuery({
+    queryKey: ['kdv-aylik', businessId],
+    queryFn: async (): Promise<KdvSatir[]> => {
+      const { data, error } = await supabase
+        .from('v_kdv_aylik')
+        .select('ay, kdv_orani, fatura_adet, brut, kdv, matrah')
+        .eq('business_id', businessId)
+        .order('ay', { ascending: false })
+      if (error) throw error
+      return data as KdvSatir[]
+    },
+    enabled: businessId !== '',
   })
 }
 

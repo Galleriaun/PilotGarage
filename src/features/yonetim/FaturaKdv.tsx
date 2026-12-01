@@ -1,0 +1,183 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router'
+import { useBusiness } from '../../app/providers/BusinessProvider'
+import { formatDateDots } from '../../lib/dates'
+import { formatTL, numericStringToKurus } from '../../lib/money'
+import { useKayitlar, useKdvAylik } from '../kayit/api'
+import { ayEtiketi, aylikKdvOzeti, faturaKesilmemisler } from '../kayit/fatura'
+import type { Kayit } from '../kayit/types'
+import { FaturaIcon } from './FaturaIcon'
+import { ScreenHeader } from './shared'
+
+type Sekme = 'kesilmemis' | 'kdv'
+
+
+function Spinner() {
+  return (
+    <div className="flex justify-center py-14">
+      <div className="h-5 w-5 animate-spin rounded-full border-2 border-divider border-t-ink" />
+    </div>
+  )
+}
+
+function Hata({ metin }: { metin: string }) {
+  return (
+    <div className="px-6 py-12 text-center text-sm font-semibold" style={{ color: 'var(--danger-on-soft)' }}>
+      {metin}
+    </div>
+  )
+}
+
+function Bos({ baslik, alt }: { baslik: string; alt: string }) {
+  return (
+    <div className="flex flex-col items-center px-6 py-12 text-center">
+      <div className="mb-[14px] flex h-[52px] w-[52px] items-center justify-center rounded-[16px] bg-field">
+        <FaturaIcon color="#ADADAD" size={24} />
+      </div>
+      <div className="mb-1 text-[15px] font-bold text-ink">{baslik}</div>
+      <div className="text-[13px] text-muted">{alt}</div>
+    </div>
+  )
+}
+
+function brutKurus(k: Kayit): number | null {
+  if (k.tutar != null) return numericStringToKurus(k.tutar)
+  if (k.paket?.price != null) return numericStringToKurus(k.paket.price)
+  return null
+}
+
+/** Fatura & KDV (066): faturası kesilmemiş tamamlanmış kayıtlar + aylık KDV özeti. Finans-only. */
+export default function FaturaKdv() {
+  const navigate = useNavigate()
+  const { activeBusiness } = useBusiness()
+  const businessId = activeBusiness?.id ?? ''
+  const [sekme, setSekme] = useState<Sekme>('kesilmemis')
+
+  const kayitlarQ = useKayitlar(businessId)
+  const kdvQ = useKdvAylik(businessId)
+
+  const kayitlar = kayitlarQ.data ?? []
+  // 066 çalışmadan önce kolon yoktur: alan undefined gelir
+  const kolonYok = kayitlar.length > 0 && kayitlar[0].fatura_kesildi === undefined
+  const kesilmemis = faturaKesilmemisler(kayitlar)
+  const toplamKesilmemis = kesilmemis.reduce((t, k) => t + (brutKurus(k) ?? 0), 0)
+  const aylar = aylikKdvOzeti(kdvQ.data ?? [])
+
+  return (
+    <div className="screen-forward">
+      <ScreenHeader title="Fatura & KDV" icon={<FaturaIcon />} iconBg="#F5F3FF" backTo="/yonetim" />
+
+      <div className="mx-6 mb-4 flex gap-1 rounded-[12px] p-1" style={{ background: 'var(--seg)' }}>
+        {(
+          [
+            ['kesilmemis', `Kesilmemiş${kesilmemis.length ? ` (${kesilmemis.length})` : ''}`],
+            ['kdv', 'Aylık KDV'],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setSekme(key)}
+            className="flex-1 rounded-[9px] py-[9px] text-[14px] font-semibold"
+            style={{
+              background: sekme === key ? 'var(--seg-on)' : 'transparent',
+              color: sekme === key ? 'var(--seg-fg-on)' : 'var(--seg-fg)',
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {sekme === 'kesilmemis' ? (
+        kayitlarQ.isPending ? (
+          <Spinner />
+        ) : kayitlarQ.isError ? (
+          <Hata metin="Kayıtlar yüklenemedi." />
+        ) : kolonYok ? (
+          <Hata metin="Fatura alanları veritabanında yok — 066 migration'ı çalıştırılmalı." />
+        ) : kesilmemis.length === 0 ? (
+          <Bos baslik="Faturası kesilmemiş kayıt yok" alt="Tamamlanan ve faturası kesilmeyen kayıtlar burada görünür." />
+        ) : (
+          <div className="flex flex-col gap-[10px] px-6">
+            <div className="flex items-baseline justify-between px-1 text-[12.5px] text-muted">
+              <span>{kesilmemis.length} kayıt · en uzun bekleyen üstte</span>
+              <span className="font-semibold text-ink">{formatTL(toplamKesilmemis)}</span>
+            </div>
+            {kesilmemis.map((k) => {
+              const brut = brutKurus(k)
+              return (
+                <button
+                  key={k.id}
+                  type="button"
+                  onClick={() => void navigate(`/kayit/${k.id}`)}
+                  className="flex w-full items-center gap-3 rounded-[14px] bg-card px-4 py-[13px] text-left"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[15px] font-semibold text-ink">
+                      {k.plaka}
+                      {k.musteri_adi ? ` — ${k.musteri_adi}` : ''}
+                    </div>
+                    <div className="mt-[2px] truncate text-[12.5px] text-muted">
+                      {formatDateDots(k.tarih)}
+                      {k.paket ? ` · ${k.paket.name}` : ''}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-[15px] font-semibold text-ink">
+                    {brut !== null ? formatTL(brut) : '—'}
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        )
+      ) : kdvQ.isPending ? (
+        <Spinner />
+      ) : kdvQ.isError ? (
+        <Hata metin="KDV özeti yüklenemedi — 066 migration'ı çalıştırıldı mı?" />
+      ) : aylar.length === 0 ? (
+        <Bos baslik="Henüz kesilmiş fatura yok" alt="Faturası kesilen kayıtlar fatura tarihinin ayına göre burada toplanır." />
+      ) : (
+        <div className="flex flex-col gap-[10px] px-6">
+          <div className="px-1 text-[12.5px] text-muted">
+            Tutarlar KDV dâhil; KDV fatura bazında yuvarlanır. Ay = fatura tarihi.
+          </div>
+          {aylar.map((a) => (
+            <div key={a.ay} className="rounded-[14px] bg-card px-4 py-[14px]">
+              <div className="mb-2 flex items-baseline justify-between">
+                <span className="text-[15px] font-bold text-ink">{ayEtiketi(a.ay)}</span>
+                <span className="text-[12.5px] text-muted">{a.toplam.adet} fatura</span>
+              </div>
+              <div className="mb-2 grid grid-cols-3 gap-2">
+                {(
+                  [
+                    ['BRÜT', a.toplam.brut],
+                    ['MATRAH', a.toplam.matrah],
+                    ['KDV', a.toplam.kdv],
+                  ] as const
+                ).map(([label, v]) => (
+                  <div key={label} className="rounded-[10px] bg-field px-3 py-[9px]">
+                    <div className="text-[10.5px] font-bold tracking-[0.5px] text-faint">{label}</div>
+                    <div className="text-[14px] font-semibold text-ink">{formatTL(v, { decimals: 2 })}</div>
+                  </div>
+                ))}
+              </div>
+              {a.oranlar.length > 1 &&
+                a.oranlar.map((o) => (
+                  <div key={o.kdv_orani} className="flex justify-between py-[3px] text-[12.5px] text-muted">
+                    <span>
+                      %{o.kdv_orani} · {o.adet} fatura
+                    </span>
+                    <span>
+                      Matrah {formatTL(o.matrah, { decimals: 2 })} · KDV {formatTL(o.kdv, { decimals: 2 })}
+                    </span>
+                  </div>
+                ))}
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="h-10" />
+    </div>
+  )
+}

@@ -23,6 +23,7 @@ import { PaketDropdown, SaatDropdown, paketFullLabel, saatLabel } from './compon
 import { DURUM_META, DURUM_MENU_META, DURUM_ORDER } from './durum'
 import { buildFinansAlanlari, gelirBaseKurus, YONTEM_LABELS } from './finans'
 import KomisyonBankaSecici from '../../components/ui/KomisyonBankaSecici'
+import FaturaKarti from './FaturaKarti'
 import { digitsOnly, KAYIT_MAX, KM_DIGITS, YIL_DIGITS, YIL_MAX, YIL_MIN } from './limits'
 import { formatTelDisplay, isTelComplete, normalizeTel, telHref } from './telefon'
 import {
@@ -680,6 +681,21 @@ export default function KayitDetay() {
               </InfoCard>
             </div>
           )}
+
+        {/* Fatura (066): finans-only, görüntülemede; kendi modalıyla düzenlenir
+            (taslak/Kaydet akışından bağımsız — gelir doğduktan sonra da kesilir) */}
+        {!editing && isFinance && (
+          <FaturaKarti
+            kayit={kayit}
+            brutKurus={
+              kayit.tutar != null
+                ? numericStringToKurus(kayit.tutar)
+                : kayit.paket?.price != null
+                  ? numericStringToKurus(kayit.paket.price)
+                  : null
+            }
+          />
+        )}
 
         {/* Finans (034): tutar / ödeme yöntemi / komisyon — düzenlenebilir yalnızca
             gelir henüz doğmadıysa (finans + aktif işlem yok) */}

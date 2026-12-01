@@ -38,6 +38,12 @@ export interface Kayit {
   tutar: number | string | null
   odeme_yontemi: OdemeYontemi | null
   komisyon: number | string | null
+  /** Fatura bilgisi (066) — finans-only yazılır. 066 çalışmadan önce kolon
+   *  yoktur ve alanlar undefined gelir (KAYIT_SELECT `*`), o yüzden opsiyonel. */
+  fatura_no?: string | null
+  fatura_tarihi?: string | null
+  fatura_kesildi?: boolean
+  kdv_orani?: number
   /** Set = a silme isteği is waiting in the Onay queue (013). RPC-only. */
   silme_talebi_by: string | null
   silme_talebi_at: string | null

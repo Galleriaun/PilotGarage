@@ -2673,6 +2673,133 @@ begin
 
   raise notice 'PASS 44: eski yöntemsiz onaylı işlemler Kredi Kartı, guard açık ve hâlâ engelliyor, audit kaydı var (065)';
 
+  -- ── PASS 45: kayıt fatura alanları + aylık KDV özeti (066) ──
+  -- (a) personel fatura alanlarını yazamaz: INSERT'te varsayılana döner
+  perform pg_temp.login(u_personel);
+  insert into kayitlar
+    (business_id, plaka, musteri_adi, durum, created_by,
+     fatura_no, fatura_tarihi, fatura_kesildi, kdv_orani)
+  values
+    (v_servis, '34 RLS 066', 'Fatura Testi', 'AKTIF', u_personel,
+     'SAHTE-1', '2026-01-15', true, 10)
+  returning id into v_kayit;
+  perform pg_temp.logout();
+  select count(*) into n from kayitlar
+  where id = v_kayit and fatura_no is null and fatura_tarihi is null
+    and fatura_kesildi = false and kdv_orani = 20;
+  if n <> 1 then
+    raise exception 'FAIL: personel kaydında fatura alanları varsayılana dönmedi (066)';
+  end if;
+
+  -- (b) finans faturayı işler
+  perform pg_temp.login(u_muhasebe);
+  update kayitlar
+  set tutar = 1200.00, durum = 'TAMAMLANDI',
+      fatura_no = 'RLS-066-1', fatura_tarihi = '2026-01-15', fatura_kesildi = true, kdv_orani = 20
+  where id = v_kayit;
+  perform pg_temp.logout();
+  select count(*) into n from kayitlar
+  where id = v_kayit and fatura_no = 'RLS-066-1' and fatura_tarihi = '2026-01-15'
+    and fatura_kesildi and kdv_orani = 20;
+  if n <> 1 then
+    raise exception 'FAIL: finans fatura alanlarını yazamadı (066)';
+  end if;
+
+  -- (c) personel UPDATE'i fatura alanlarını değiştiremez (eskiye sabitlenir)
+  perform pg_temp.login(u_personel);
+  update kayitlar
+  set fatura_no = null, fatura_tarihi = null, fatura_kesildi = false, kdv_orani = 0,
+      musteri_adi = 'Fatura Değişti'
+  where id = v_kayit;
+  perform pg_temp.logout();
+  select count(*) into n from kayitlar
+  where id = v_kayit and fatura_no = 'RLS-066-1' and fatura_kesildi and kdv_orani = 20
+    and musteri_adi = 'Fatura Değişti';
+  if n <> 1 then
+    raise exception 'FAIL: personel fatura alanlarını değiştirebildi (066)';
+  end if;
+
+  -- (d)–(f) finans olarak: sahip (auth.uid() null) strip trigger'ına takılır,
+  -- değişikliği eskiye sabitlenir ve kısıtlar hiç sınanmamış olurdu
+  perform pg_temp.login(u_muhasebe);
+
+  -- (d) kesildi = true için fatura no + tarih zorunlu
+  begin
+    update kayitlar set fatura_no = null where id = v_kayit;
+    raise exception 'FAIL: fatura no olmadan kesildi kaydı kabul edildi (066)';
+  exception when check_violation then null;
+  end;
+  begin
+    update kayitlar set fatura_tarihi = null where id = v_kayit;
+    raise exception 'FAIL: fatura tarihi olmadan kesildi kaydı kabul edildi (066)';
+  exception when check_violation then null;
+  end;
+
+  -- (e) geçersiz KDV oranı reddedilir
+  begin
+    update kayitlar set kdv_orani = 18 where id = v_kayit;
+    raise exception 'FAIL: geçersiz KDV oranı kabul edildi (066)';
+  exception when check_violation then null;
+  end;
+
+  -- (f) aynı işletmede fatura no tekil (baştaki/sondaki boşluk ve harf büyüklüğü fark etmez)
+  begin
+    insert into kayitlar
+      (business_id, plaka, created_by, fatura_no, fatura_tarihi, fatura_kesildi)
+    values (v_servis, '34 RLS 066B', u_muhasebe, ' rls-066-1 ', '2026-01-16', true);
+    raise exception 'FAIL: aynı fatura no ikinci kez kabul edildi (066)';
+  exception when unique_violation then null;
+  end;
+
+  -- (g) aylık KDV özeti = kesilmiş faturaların satır bazında yuvarlanmış toplamı;
+  -- test kaydı 1.200 ₺ brüt %20 → KDV 200,00 / matrah 1.000,00 katkı yapar
+  select count(*) into n from v_kdv_aylik v
+  join lateral (
+    select count(*) as adet,
+           sum(coalesce(k.tutar, p.price)) as brut,
+           sum(round(coalesce(k.tutar, p.price) * k.kdv_orani / (100 + k.kdv_orani), 2)) as kdv
+    from kayitlar k left join paketler p on p.id = k.paket_id
+    where k.business_id = v_servis and k.fatura_kesildi and k.kdv_orani = 20
+      and coalesce(k.tutar, p.price) is not null
+      and k.fatura_tarihi >= '2026-01-01' and k.fatura_tarihi < '2026-02-01'
+  ) d on true
+  where v.business_id = v_servis and v.ay = '2026-01-01' and v.kdv_orani = 20
+    and v.fatura_adet = d.adet and v.brut = d.brut and v.kdv = d.kdv
+    and v.matrah = d.brut - d.kdv and d.brut >= 1200.00;
+  if n <> 1 then
+    raise exception 'FAIL: v_kdv_aylik Ocak 2026 / %%20 satırı kesilmiş faturalarla tutmuyor (066)';
+  end if;
+  if (select kdv from v_kdv_aylik where business_id = v_servis and ay = '2026-01-01' and kdv_orani = 20)
+     - coalesce((select sum(round(coalesce(k.tutar, p.price) * 20 / 120, 2)) from kayitlar k
+                 left join paketler p on p.id = k.paket_id
+                 where k.business_id = v_servis and k.fatura_kesildi and k.kdv_orani = 20
+                   and k.fatura_tarihi >= '2026-01-01' and k.fatura_tarihi < '2026-02-01'
+                   and k.id <> v_kayit), 0) <> 200.00 then
+    raise exception 'FAIL: 1.200 ₺ %%20 faturanın KDV katkısı 200,00 değil (066)';
+  end if;
+  -- kesilmemiş fatura özete girmez
+  update kayitlar set fatura_kesildi = false, fatura_no = null, fatura_tarihi = null
+  where id = v_kayit;
+  select count(*) into n from v_kdv_aylik v
+  where v.business_id = v_servis and v.ay = '2026-01-01' and v.kdv_orani = 20
+    and v.brut >= 1200.00 and not exists (
+      select 1 from kayitlar k where k.business_id = v_servis and k.fatura_kesildi
+        and k.fatura_tarihi >= '2026-01-01' and k.fatura_tarihi < '2026-02-01' and k.kdv_orani = 20);
+  if n <> 0 then
+    raise exception 'FAIL: kesilmemiş fatura KDV özetine girdi (066)';
+  end if;
+  perform pg_temp.logout();
+
+  -- (h) Personel KDV özetini göremez
+  perform pg_temp.login(u_personel);
+  select count(*) into n from v_kdv_aylik;
+  perform pg_temp.logout();
+  if n <> 0 then
+    raise exception 'FAIL: personel KDV özetini görüyor (% satır) (066)', n;
+  end if;
+
+  raise notice 'PASS 45: fatura alanları finans-only, kesildi ⇒ no+tarih, KDV oranı 0/1/10/20, fatura no tekil, aylık KDV özeti finans-only (066)';
+
   raise notice '';
   raise notice '=== ALL TESTS PASSED (rolling back — no test data persists) ===';
 end;

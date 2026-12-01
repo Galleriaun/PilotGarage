@@ -44,6 +44,7 @@ const Islemler = lazy(() => import('./features/istek/Islemler'))
 const Isteklerim = lazy(() => import('./features/istek/Isteklerim'))
 const MesaiKayitlari = lazy(() => import('./features/mesai/MesaiKayitlari'))
 const MesaiPersonelDetay = lazy(() => import('./features/mesai/MesaiPersonelDetay'))
+const FaturaKdv = lazy(() => import('./features/yonetim/FaturaKdv'))
 
 export default function App() {
   return (
@@ -84,6 +85,7 @@ export default function App() {
                       <Route path="/yonetim/ayarlar" element={<IsletmeAyarlari />} />
                     </Route>
                     <Route path="/yonetim/paketler" element={<Paketler />} />
+                    <Route path="/yonetim/fatura" element={<FaturaKdv />} />
                     <Route path="/yonetim/personel" element={<PersonelList />} />
                     <Route path="/yonetim/personel/devre-disi" element={<PersonelDevreDisi />} />
                     <Route path="/yonetim/personel/:id" element={<PersonelDetay />} />
