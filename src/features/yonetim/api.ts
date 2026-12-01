@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { istanbulTodayISO, nextOccurrenceAfterISO } from '../../lib/dates'
 import { kurusToNumericString, numericStringToKurus } from '../../lib/money'
+import { tumSayfalar } from '../../lib/sayfala'
 import type { OdemeYontemi, Profile, Role } from '../../lib/types'
 import type { IslemTur } from '../finans/types'
 import type { CariIsletme, Istek, IstekTur, Izin, Member, PersonelOdeme, PrimPaket } from './types'
@@ -226,14 +227,21 @@ export function useCeptenToplam(profileId: string, businessId: string) {
   return useQuery({
     queryKey: ['cepten-toplam', profileId, businessId],
     queryFn: async (): Promise<number> => {
-      const { data, error } = await supabase
-        .from('islemler')
-        .select('tur, tutar')
-        .eq('business_id', businessId)
-        .eq('cepten_yonetici_id', profileId)
-        .eq('durum', 'ONAYLANDI')
-      if (error) throw error
-      return (data as { tur: IslemTur; tutar: number | string }[]).reduce(
+      type Satir = { id: string; tur: IslemTur; tutar: number | string }
+      const data = await tumSayfalar<Satir>((sonId, limit) => {
+        let q = supabase
+          .from('islemler')
+          .select('id, tur, tutar')
+          .eq('business_id', businessId)
+          .eq('cepten_yonetici_id', profileId)
+          .eq('durum', 'ONAYLANDI')
+        if (sonId !== null) q = q.gt('id', sonId)
+        return q.order('id', { ascending: true }).limit(limit) as unknown as PromiseLike<{
+          data: Satir[] | null
+          error: unknown
+        }>
+      })
+      return data.reduce(
         (sum, r) =>
           sum + (r.tur === 'GELIR' ? 1 : -1) * numericStringToKurus(String(r.tutar)),
         0,

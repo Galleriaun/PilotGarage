@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { istanbulTodayISO, nextOccurrenceAfterISO } from '../../lib/dates'
 import { kurusToNumericString, numericStringToKurus } from '../../lib/money'
+import { tumSayfalar } from '../../lib/sayfala'
 import type { OdemeYontemi } from '../../lib/types'
 import type { ExcelFiltre } from './excel'
 import type {
@@ -47,15 +48,24 @@ export function useApprovedIslemler(businessId: string) {
   return useQuery({
     queryKey: ['islemler', businessId, 'ONAYLANDI'],
     queryFn: async (): Promise<Islem[]> => {
-      const { data, error } = await supabase
-        .from('islemler')
-        .select(ISLEM_SELECT)
-        .eq('business_id', businessId)
-        .eq('durum', 'ONAYLANDI')
-        .order('islem_tarihi', { ascending: false })
-        .order('created_at', { ascending: false })
-      if (error) throw error
-      return withKurus(data)
+      // Bakiye/ciro bu listenin TOPLAMI — tek select 1000 satırda sessizce
+      // kırpılır, o yüzden sayfalı çekilir (src/lib/sayfala.ts)
+      const data = await tumSayfalar<{ id: string }>((sonId, limit) => {
+        let q = supabase
+          .from('islemler')
+          .select(ISLEM_SELECT)
+          .eq('business_id', businessId)
+          .eq('durum', 'ONAYLANDI')
+        if (sonId !== null) q = q.gt('id', sonId)
+        return q.order('id', { ascending: true }).limit(limit) as unknown as PromiseLike<{
+          data: { id: string }[] | null
+          error: unknown
+        }>
+      })
+      return withKurus(data).sort(
+        (a, b) =>
+          b.islem_tarihi.localeCompare(a.islem_tarihi) || b.created_at.localeCompare(a.created_at),
+      )
     },
     enabled: businessId !== '',
   })
