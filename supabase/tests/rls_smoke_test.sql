@@ -2636,6 +2636,43 @@ begin
 
   raise notice 'PASS 43: maaş ödeme yöntemi zorunlu — NOT NULL + Kredi Kartı varsayılanı, boş üyelik yok, NULL reddedilir, yeni üyelik ve maaşı Kredi Kartı (064)';
 
+  -- ── PASS 44: eski yöntemsiz onaylı işlemler Kredi Kartı yapıldı (065) ──
+  -- Yalnızca bu test koşusundan ÖNCE var olan satırlara bakılır: now() işlem
+  -- boyunca sabittir, test fixture'ları created_at = now() ile doğar.
+  -- (a) canlı veride yöntemsiz ONAYLANDI işlem kalmadı
+  select count(*) into n from islemler
+  where durum = 'ONAYLANDI' and odeme_yontemi is null and created_at < now();
+  if n <> 0 then
+    raise exception 'FAIL: % yöntemsiz onaylı eski işlem kaldı (065 çalıştırılmadı mı?)', n;
+  end if;
+
+  -- (b) değişmezlik guard'ı yeniden açık: trigger etkin
+  if not exists (
+    select 1 from pg_trigger
+    where tgrelid = 'public.islemler'::regclass
+      and tgname = 'islemler_immutable' and tgenabled = 'O'
+  ) then
+    raise exception 'FAIL: islemler_immutable trigger''ı etkin değil (065 sonrası açık kalmalı)';
+  end if;
+
+  -- (c) ve gerçekten engelliyor: onaylı işlemin yöntemi değiştirilemez
+  begin
+    update islemler set odeme_yontemi = 'NAKIT' where id = v_maas;
+    raise exception 'FAIL: onaylı işlemin yöntemi değiştirilebildi (065 kalıcı yol açmamalı)';
+  exception when others then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+    if sqlerrm not like '%değiştirilemez%' then
+      raise exception 'FAIL: beklenmeyen hata: % (065)', sqlerrm;
+    end if;
+  end;
+
+  -- (d) düzeltme denetim kaydına yazıldı
+  if not exists (select 1 from audit_log where action = 'ISLEM_YONTEMI_VARSAYILAN') then
+    raise exception 'FAIL: 065 audit_log kaydı yok';
+  end if;
+
+  raise notice 'PASS 44: eski yöntemsiz onaylı işlemler Kredi Kartı, guard açık ve hâlâ engelliyor, audit kaydı var (065)';
+
   raise notice '';
   raise notice '=== ALL TESTS PASSED (rolling back — no test data persists) ===';
 end;
