@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { compressPhoto } from '../../lib/image'
+import { tumSayfalar } from '../../lib/sayfala'
 import type { Kayit, KayitDurum, KayitFields, KayitFinansAlanlari, Paket } from './types'
 
 // gelirler: RLS hides islemler from Personel — the embed just comes back
@@ -30,16 +31,24 @@ export function useKayitlar(businessId: string) {
   return useQuery({
     queryKey: ['kayitlar', businessId],
     queryFn: async (): Promise<Kayit[]> => {
-      const { data, error } = await supabase
-        .from('kayitlar')
-        .select(KAYIT_SELECT)
-        .eq('business_id', businessId)
-        // a kayıt with a pending silme isteği lives in the Onay queue, not here
-        .is('silme_talebi_at', null)
-        .order('tarih', { ascending: false })
-        .order('created_at', { ascending: false })
-      if (error) throw error
-      return (data as unknown as Kayit[]).map(sortFotograflar)
+      // 1000+ kayıtta tek select sessizce kırpılır (sayıların/aramanın eksik
+      // kalması) — sayfalı çekilir (src/lib/sayfala.ts)
+      const data = await tumSayfalar<Kayit>((sonId, limit) => {
+        let q = supabase
+          .from('kayitlar')
+          .select(KAYIT_SELECT)
+          .eq('business_id', businessId)
+          // a kayıt with a pending silme isteği lives in the Onay queue, not here
+          .is('silme_talebi_at', null)
+        if (sonId !== null) q = q.gt('id', sonId)
+        return q.order('id', { ascending: true }).limit(limit) as unknown as PromiseLike<{
+          data: Kayit[] | null
+          error: unknown
+        }>
+      })
+      return data
+        .sort((a, b) => b.tarih.localeCompare(a.tarih) || b.created_at.localeCompare(a.created_at))
+        .map(sortFotograflar)
     },
     enabled: businessId !== '',
   })
