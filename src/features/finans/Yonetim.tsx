@@ -163,7 +163,11 @@ export default function Yonetim() {
   const nakitTumu = yontemNet('NAKIT', null)
   const kkTumu = yontemNet('KREDI_KARTI', null)
 
-  const bakiyeLabel = formatTL(bakiye)
+  // Owner 2026-12-01: Muhasebe toplam bakiyeyi GÖRMEZ (kart rakamı, değişim
+  // çipi, kova satırı ve aktarım). Yalnızca görünüm — 063 gibi: işlemleri
+  // okuyabildiği için Gelir − Gider'den hesaplanabilir; DB engeli işini bozardı.
+  const bakiyeGizli = !isYonetici
+  const bakiyeLabel = bakiyeGizli ? '•••••• ₺' : formatTL(bakiye)
   const deltaLabel = delta !== null ? `${delta >= 0 ? '+' : '-'}${formatTL(Math.abs(delta))}` : ''
 
   function goToIslemler(params: Record<string, string>) {
@@ -221,7 +225,7 @@ export default function Yonetim() {
                 TOPLAM BAKİYE
               </div>
               <div className="flex min-w-0 items-center gap-2">
-                {delta !== null && (
+                {delta !== null && !bakiyeGizli && (
                   <div
                     className="flex min-w-0 items-center gap-1 rounded-[20px] px-[9px] py-1"
                     style={{
@@ -264,9 +268,11 @@ export default function Yonetim() {
             </div>
             <div className="mt-1 flex items-center justify-between gap-3">
               <span className="text-xs font-medium text-white/40">
-                {PERIOD_SUBTITLES[period]}
+                {bakiyeGizli ? 'Bakiye yalnızca Yöneticiye görünür' : PERIOD_SUBTITLES[period]}
               </span>
-              {/* Hesaba Para Aktarımı (041): Nakit → Kredi Kartı */}
+              {/* Hesaba Para Aktarımı (041): Nakit → Kredi Kartı — bakiye
+                  gösterdiği için Muhasebe'de gizli */}
+              {!bakiyeGizli && (
               <button
                 type="button"
                 onClick={() => setTransferOpen(true)}
@@ -278,9 +284,11 @@ export default function Yonetim() {
                   <polygon points="22 2 15 22 11 13 2 9 22 2" />
                 </svg>
               </button>
+              )}
             </div>
             {/* Yöntem kovaları: mobilde sarmalar (tam sayılar görünsün diye) —
                 Nakit + Kredi K. bir satır, Havale alta; masaüstünde tek satır */}
+            {!bakiyeGizli && (
             <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/10 pt-3">
               <div className="flex shrink-0 items-center gap-[6px]">
                 <span className="h-[6px] w-[6px] shrink-0 rounded-full bg-[#4ADE80]" />
@@ -307,6 +315,7 @@ export default function Yonetim() {
                 </span>
               </div>
             </div>
+            )}
           </div>
 
           {/* Gelir / Gider */}

@@ -410,12 +410,16 @@ export default function TumIslemler() {
             masaüstünde tek satır. Kredi Kartı mobilde "Kredi K." */}
         <div className="mb-4 rounded-[14px] bg-[linear-gradient(150deg,#1C1C1E,#0A0A0A)] px-4 py-3">
           <div className="flex flex-wrap items-baseline gap-x-[18px] gap-y-[6px]">
+            {/* Owner 2026-12-01: Muhasebe toplam bakiyeyi görmez — "Toplam" ve
+                kova satırı yalnızca Yönetici (yalnızca görünüm) */}
+            {isYonetici && (
             <div className="flex shrink-0 items-baseline gap-1">
               <span className="text-xs font-semibold text-white/55">Toplam:</span>
               <span className="whitespace-nowrap text-[13px] font-bold text-white">
                 {formatTL(gelir - gider)}
               </span>
             </div>
+            )}
             <div className="flex shrink-0 items-baseline gap-1">
               <span className="text-xs font-semibold text-white/55">Gelir:</span>
               <span className="whitespace-nowrap text-[13px] font-bold text-[#4ADE80]">
@@ -429,6 +433,7 @@ export default function TumIslemler() {
               </span>
             </div>
           </div>
+          {isYonetici && (
           <div className="mt-2 flex flex-wrap items-baseline gap-x-[18px] gap-y-[6px] border-t border-white/10 pt-2">
             <div className="flex shrink-0 items-baseline gap-1">
               <span className="text-xs font-semibold text-white/55">Nakit:</span>
@@ -452,6 +457,7 @@ export default function TumIslemler() {
               </span>
             </div>
           </div>
+          )}
         </div>
 
         {/* List */}

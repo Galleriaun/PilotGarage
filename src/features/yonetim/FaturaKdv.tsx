@@ -8,8 +8,10 @@ import { ayEtiketi, aylikKdvOzeti, faturaKesilmemisler, odenecekKdvOzeti } from 
 import type { Kayit } from '../kayit/types'
 import { FaturaIcon } from './FaturaIcon'
 import { ScreenHeader } from './shared'
+import { useApprovedIslemler } from '../finans/api'
+import { aylikOzet } from '../finans/aylikOzet'
 
-type Sekme = 'kesilmemis' | 'kdv' | 'odenecek'
+type Sekme = 'kesilmemis' | 'kdv' | 'odenecek' | 'ozet'
 
 
 function Spinner() {
@@ -64,6 +66,13 @@ export default function FaturaKdv() {
   const toplamKesilmemis = kesilmemis.reduce((t, k) => t + (brutKurus(k) ?? 0), 0)
   const aylar = aylikKdvOzeti(kdvQ.data ?? [])
   const odenecek = odenecekKdvOzeti(odenecekQ.data ?? [])
+  // Aylık Özet: Finans ana ekranıyla aynı (sayfalı) onaylı işlem sorgusu
+  const onayliQ = useApprovedIslemler(businessId)
+  const ozet = aylikOzet(
+    onayliQ.data ?? [],
+    kayitlar,
+    odenecek.map((o) => ({ ay: o.ay, odenecek: o.odenecek })),
+  )
 
   return (
     <div className="screen-forward">
@@ -72,16 +81,17 @@ export default function FaturaKdv() {
       <div className="mx-6 mb-4 flex gap-1 rounded-[12px] p-1" style={{ background: 'var(--seg)' }}>
         {(
           [
-            ['kesilmemis', `Kesilmemiş${kesilmemis.length ? ` (${kesilmemis.length})` : ''}`],
+            ['kesilmemis', 'Kesilmemiş'],
             ['kdv', 'Satış KDV'],
             ['odenecek', 'Ödenecek'],
+            ['ozet', 'Özet'],
           ] as const
         ).map(([key, label]) => (
           <button
             key={key}
             type="button"
             onClick={() => setSekme(key)}
-            className="flex-1 rounded-[9px] py-[9px] text-[14px] font-semibold"
+            className="min-w-0 flex-1 truncate whitespace-nowrap rounded-[9px] px-1 py-[9px] text-[13px] font-semibold"
             style={{
               background: sekme === key ? 'var(--seg-on)' : 'transparent',
               color: sekme === key ? 'var(--seg-fg-on)' : 'var(--seg-fg)',
@@ -132,6 +142,53 @@ export default function FaturaKdv() {
                 </button>
               )
             })}
+          </div>
+        )
+      ) : sekme === 'ozet' ? (
+        onayliQ.isPending || kayitlarQ.isPending || odenecekQ.isPending ? (
+          <Spinner />
+        ) : onayliQ.isError || kayitlarQ.isError || odenecekQ.isError ? (
+          <Hata metin="Aylık özet yüklenemedi." />
+        ) : ozet.length === 0 ? (
+          <Bos baslik="Henüz özet yok" alt="Onaylı işlemler ve tamamlanan kayıtlar ay ay burada özetlenir." />
+        ) : (
+          <div className="flex flex-col gap-[10px] px-6">
+            <div className="px-1 text-[12.5px] text-muted">
+              {activeBusiness?.name ?? 'Bu işletme'} · onaylı işlemler (kasa aktarımı ve cepten ödeme hariç).
+              Ödenecek KDV tahmindir.
+            </div>
+            {ozet.map((a) => (
+              <div key={a.ay} className="rounded-[14px] bg-card px-4 py-[14px]">
+                <div className="mb-2 flex items-baseline justify-between">
+                  <span className="text-[15px] font-bold text-ink">{ayEtiketi(a.ay)}</span>
+                  <span className="text-[12.5px] text-muted">{a.aracSayisi} araç</span>
+                </div>
+                {(
+                  [
+                    ['Ciro', a.ciro, '#15803D'],
+                    ['Gider', -a.gider, '#C62828'],
+                    ['Net kâr', a.net, undefined],
+                    ['Ödenecek KDV', a.odenecekKdv > 0 ? -a.odenecekKdv : 0, undefined],
+                  ] as const
+                ).map(([label, v, renk]) => (
+                  <div key={label} className="flex justify-between py-[3px] text-[13px]">
+                    <span className="text-muted">
+                      {label}
+                      {label === 'Ödenecek KDV' && a.odenecekKdv < 0
+                        ? ` (devreden ${formatTL(-a.odenecekKdv, { decimals: 2 })})`
+                        : ''}
+                    </span>
+                    <span className="font-semibold text-ink" style={{ color: renk }}>
+                      {formatTL(v, { decimals: 2 })}
+                    </span>
+                  </div>
+                ))}
+                <div className="mt-1 flex justify-between border-t border-divider pt-[6px] text-[14px]">
+                  <span className="font-semibold text-ink">KDV sonrası net</span>
+                  <span className="font-bold text-ink">{formatTL(a.kdvSonrasiNet, { decimals: 2 })}</span>
+                </div>
+              </div>
+            ))}
           </div>
         )
       ) : sekme === 'odenecek' ? (
