@@ -108,6 +108,10 @@ declare
   v_maas  uuid;  -- 054 born-ONAYLANDI maaş (değişmezlik kontrolü)
   v_trash uuid;  -- 063 çöp geri alma (maaş / Mesai)
   v_mesai uuid;  -- 063 çöpten geri alınan Mesai kaydı
+  v_kayit68 uuid; -- 068 vadeli kayıt
+  v_cari68  uuid;
+  v_cari68g uuid; -- 068 başka işletmenin carisi
+  v_islem68 uuid;
   v_durum text;
   gelir_before numeric;
   gider_before numeric;
@@ -2884,6 +2888,120 @@ begin
   end if;
 
   raise notice 'PASS 46: müşteri tipi, gider KDV/belge kısıtları, onaylı satır değişmez, ödenecek KDV = hesaplanan − indirilecek, finans-only (067)';
+
+  -- ── PASS 47: Cari (Vadeli) kayıt — gelir kasaya tahsilatta girer (068) ──
+  insert into cari_isletmeler (business_id, name) values (v_servis, 'RLS 068 Cari') returning id into v_cari68;
+  insert into cari_isletmeler (business_id, name) values (v_galeri, 'RLS 068 Galeri Cari') returning id into v_cari68g;
+
+  -- (a) personel cari seçemez (finans alanı — strip trigger)
+  perform pg_temp.login(u_personel);
+  insert into kayitlar (business_id, plaka, created_by, cari_isletme_id)
+  values (v_servis, '34 RLS 068P', u_personel, v_cari68)
+  returning id into v_kayit68;
+  perform pg_temp.logout();
+  if (select cari_isletme_id from kayitlar where id = v_kayit68) is not null then
+    raise exception 'FAIL: personel kayda cari bağlayabildi (068)';
+  end if;
+
+  -- (b) finans vadeli kayıt açar
+  perform pg_temp.login(u_muhasebe);
+  insert into kayitlar (business_id, plaka, musteri_adi, created_by, tutar, cari_isletme_id, durum)
+  values (v_servis, '34 RLS 068', 'Vadeli Testi', u_muhasebe, 900.00, v_cari68, 'AKTIF')
+  returning id into v_kayit68;
+
+  -- (c) vadeli + ödeme yöntemi birlikte olamaz (yöntem tahsilatta seçilir)
+  begin
+    update kayitlar set odeme_yontemi = 'NAKIT' where id = v_kayit68;
+    raise exception 'FAIL: vadeli kayda ödeme yöntemi yazılabildi (068)';
+  exception when check_violation then null;
+  end;
+
+  -- (d) başka işletmenin carisi bağlanamaz
+  begin
+    update kayitlar set cari_isletme_id = v_cari68g where id = v_kayit68;
+    raise exception 'FAIL: başka işletmenin carisi kayda bağlandı (068)';
+  exception when others then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+  end;
+
+  -- (e) tamamlanınca kasa geliri DOĞMAZ, cariye borç (GELIR-tur, YOK) yazılır
+  update kayitlar set durum = 'TAMAMLANDI' where id = v_kayit68;
+  perform pg_temp.logout();
+  select count(*) into n from islemler where kayit_id = v_kayit68;
+  if n <> 0 then
+    raise exception 'FAIL: vadeli kayıt tamamlanınca kasa geliri doğdu (068)';
+  end if;
+  select count(*) into n from cari_hareketler
+  where kayit_id = v_kayit68 and cari_isletme_id = v_cari68 and tur = 'GELIR'
+    and tutar = 900.00 and kasa_durumu = 'YOK';
+  if n <> 1 then
+    raise exception 'FAIL: vadeli kayıt cariye borç yazmadı (068)';
+  end if;
+
+  -- (f) tamamlandı'dan çıkınca tahsil edilmemiş borç silinir, geri dönünce tekrar doğar (çift yok)
+  perform pg_temp.login(u_muhasebe);
+  update kayitlar set durum = 'AKTIF' where id = v_kayit68;
+  perform pg_temp.logout();
+  if exists (select 1 from cari_hareketler where kayit_id = v_kayit68) then
+    raise exception 'FAIL: tamamlandıdan çıkınca tahsil edilmemiş borç kalmadı mı? (068)';
+  end if;
+  perform pg_temp.login(u_muhasebe);
+  update kayitlar set durum = 'TAMAMLANDI' where id = v_kayit68;
+  update kayitlar set notlar = 'x' where id = v_kayit68; -- ilgisiz güncelleme ikinci borç açmaz
+  perform pg_temp.logout();
+  select count(*) into n from cari_hareketler where kayit_id = v_kayit68;
+  if n <> 1 then
+    raise exception 'FAIL: vadeli borç % kez yazıldı, 1 olmalı (068)', n;
+  end if;
+
+  -- (g) "Tekrar Onaya Gönder" vadeli kayıtta reddedilir (kasa geliri doğurmaz)
+  perform pg_temp.login(u_yonetici);
+  begin
+    perform kayit_tekrar_onaya_gonder(v_kayit68);
+    raise exception 'FAIL: vadeli kayıt tekrar onaya gönderilebildi (068)';
+  exception when others then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+    if sqlerrm not like '%cari%' then raise exception 'FAIL: beklenmeyen hata: % (068)', sqlerrm; end if;
+  end;
+  perform pg_temp.logout();
+
+  -- (h) tahsilat: Ödeme Topla → BEKLIYOR kasa geliri → Onay → kasaya girer
+  select id into v_hareket2 from cari_hareketler where kayit_id = v_kayit68;
+  perform pg_temp.login(u_muhasebe);
+  select yansit_cari_hareket(v_hareket2, 'HAVALE') into v_islem68;
+  perform pg_temp.logout();
+  perform pg_temp.login(u_yonetici);
+  perform approve_islem(v_islem68, 'HAVALE');
+  perform pg_temp.logout();
+  if (select durum::text || '/' || tutar::text || '/' || odeme_yontemi::text from islemler where id = v_islem68)
+     is distinct from 'ONAYLANDI/900.00/HAVALE' then
+    raise exception 'FAIL: vadeli tahsilat kasaya 900 ₺ HAVALE olarak girmedi (068)';
+  end if;
+
+  -- (i) tahsil edilmiş borç, kayıt tamamlandı'dan çıksa da SİLİNMEZ
+  perform pg_temp.login(u_muhasebe);
+  update kayitlar set durum = 'AKTIF' where id = v_kayit68;
+  perform pg_temp.logout();
+  if not exists (select 1 from cari_hareketler where id = v_hareket2) then
+    raise exception 'FAIL: tahsil edilmiş vadeli borç silindi (068)';
+  end if;
+
+  -- (j) kayıt silinince tahsil edilmemiş borcu da gider
+  perform pg_temp.login(u_muhasebe);
+  insert into kayitlar (business_id, plaka, created_by, tutar, cari_isletme_id, durum)
+  values (v_servis, '34 RLS 068B', u_muhasebe, 250.00, v_cari68, 'TAMAMLANDI')
+  returning id into v_kayit68;
+  perform pg_temp.logout();
+  if not exists (select 1 from cari_hareketler where kayit_id = v_kayit68 and kasa_durumu = 'YOK') then
+    raise exception 'FAIL: tamamlandı doğan vadeli kayıt borç yazmadı (068)';
+  end if;
+  delete from kayitlar where id = v_kayit68;
+  if exists (select 1 from cari_hareketler h join cari_isletmeler c on c.id = h.cari_isletme_id
+             where c.id = v_cari68 and h.tutar = 250.00) then
+    raise exception 'FAIL: silinen kaydın tahsil edilmemiş borcu caride kaldı (068)';
+  end if;
+
+  raise notice 'PASS 47: vadeli kayıt — finans-only, yöntemsiz, aynı işletmenin carisi, tamamlanınca cariye borç (kasa değil), tek borç, tekrar-onaya red, tahsilat→Onay→kasa, tahsil edilen borç kalır, silinen kaydın borcu gider (068)';
 
   raise notice '';
   raise notice '=== ALL TESTS PASSED (rolling back — no test data persists) ===';
