@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase'
 import { istanbulTodayISO, nextOccurrenceAfterISO } from '../../lib/dates'
 import { kurusToNumericString, numericStringToKurus } from '../../lib/money'
 import { tumSayfalar } from '../../lib/sayfala'
+import { odemeSirasi } from '../../lib/siralama'
 import type { OdemeYontemi, Profile, Role } from '../../lib/types'
 import type { IslemTur } from '../finans/types'
 import type { CariIsletme, Istek, IstekTur, Izin, Member, PersonelOdeme, PrimPaket } from './types'
@@ -197,16 +198,22 @@ export function usePersonelOdemeler(profileId: string, businessId: string) {
   return useQuery({
     queryKey: ['personel-odemeler', profileId, businessId],
     queryFn: async (): Promise<PersonelOdeme[]> => {
-      const { data, error } = await supabase
-        .from('personel_odemeler')
-        // 045: avans/prim Onay'dan geçtiği için durum bağlı işlemden okunur
-        .select('*, islem:islemler(durum)')
-        .eq('profile_id', profileId)
-        .eq('business_id', businessId)
-        .order('tarih', { ascending: false })
-        .order('created_at', { ascending: false })
-      if (error) throw error
-      return data as PersonelOdeme[]
+      // Avans borcu (057) bu satırlardan hesaplanır — tek select 1000 satırda
+      // sessizce kırpılırdı ve "Kalan (ödenecek)" yanlış çıkardı. Sayfalı.
+      const data = await tumSayfalar<PersonelOdeme>((sonId, limit) => {
+        let q = supabase
+          .from('personel_odemeler')
+          // 045: avans/prim Onay'dan geçtiği için durum bağlı işlemden okunur
+          .select('*, islem:islemler(durum)')
+          .eq('profile_id', profileId)
+          .eq('business_id', businessId)
+        if (sonId !== null) q = q.gt('id', sonId)
+        return q.order('id', { ascending: true }).limit(limit) as unknown as PromiseLike<{
+          data: PersonelOdeme[] | null
+          error: unknown
+        }>
+      })
+      return odemeSirasi(data)
     },
     enabled: profileId !== '' && businessId !== '',
   })

@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase'
 import { istanbulTodayISO, nextOccurrenceAfterISO } from '../../lib/dates'
 import { kurusToNumericString, numericStringToKurus } from '../../lib/money'
 import { tumSayfalar } from '../../lib/sayfala'
+import { eskidenYeniye } from '../../lib/siralama'
 import type { OdemeYontemi } from '../../lib/types'
 import type { ExcelFiltre } from './excel'
 import type {
@@ -75,14 +76,20 @@ export function usePendingIslemler(businessId: string) {
   return useQuery({
     queryKey: ['islemler', businessId, 'BEKLIYOR'],
     queryFn: async (): Promise<Islem[]> => {
-      const { data, error } = await supabase
-        .from('islemler')
-        .select(ISLEM_SELECT)
-        .eq('business_id', businessId)
-        .eq('durum', 'BEKLIYOR')
-        .order('created_at', { ascending: true }) // oldest first in the queue
-      if (error) throw error
-      return withKurus(data)
+      // tek select 1000 satırda sessizce kırpılır — sayfalı (src/lib/sayfala.ts)
+      const data = await tumSayfalar<{ id: string }>((sonId, limit) => {
+        let q = supabase
+          .from('islemler')
+          .select(ISLEM_SELECT)
+          .eq('business_id', businessId)
+          .eq('durum', 'BEKLIYOR')
+        if (sonId !== null) q = q.gt('id', sonId)
+        return q.order('id', { ascending: true }).limit(limit) as unknown as PromiseLike<{
+          data: { id: string }[] | null
+          error: unknown
+        }>
+      })
+      return eskidenYeniye(withKurus(data)) // oldest first in the queue
     },
     enabled: businessId !== '',
   })
