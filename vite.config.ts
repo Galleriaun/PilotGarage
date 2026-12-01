@@ -3,8 +3,19 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+// Sürüm damgası (Ayarlar'ın altında): kurulu PWA'nın güncel olup olmadığı
+// tek bakışta görünsün. CI'da commit SHA'sı, yerelde 'dev'.
+// (process tipi yok — @types/node eklememek için globalThis üzerinden)
+const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {}
+const APP_VERSION = (env.GITHUB_SHA ?? 'dev').slice(0, 7)
+const BUILD_TIME = new Date().toISOString()
+
 export default defineConfig({
   base: '/PilotGarage/',
+  define: {
+    __APP_VERSION__: JSON.stringify(APP_VERSION),
+    __BUILD_TIME__: JSON.stringify(BUILD_TIME),
+  },
   plugins: [
     react(),
     tailwindcss(),

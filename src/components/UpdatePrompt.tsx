@@ -21,7 +21,26 @@ export default function UpdatePrompt() {
   const {
     needRefresh: [needRefresh, setNeedRefresh],
     updateServiceWorker,
-  } = useRegisterSW()
+  } = useRegisterSW({
+    // Tarayıcı yeni sw.js'i yalnızca sayfa YÜKLENİRKEN kontrol eder. Ana
+    // ekrandan açılan PWA (özellikle iOS) arka plandan geri geldiğinde yeniden
+    // yüklenmez → "Yeni sürüm hazır" hiç çıkmıyordu (owner 2026-12-01:
+    // "uygulamaya güncelleme gelmedi"). Uygulama öne her geldiğinde ve açık
+    // kaldığı sürece 30 dakikada bir elle kontrol edilir.
+    onRegisteredSW(_swUrl, registration) {
+      if (!registration) return
+      const kontrol = () => {
+        if (navigator.onLine === false) return
+        registration.update().catch(() => {
+          /* ağ yoksa bir sonraki denemede */
+        })
+      }
+      setInterval(kontrol, 30 * 60 * 1000)
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') kontrol()
+      })
+    },
+  })
 
   if (!needRefresh || recentlyUpdated()) return null
 

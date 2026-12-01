@@ -9,3 +9,7 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+/** vite.config.ts `define` — commit SHA (7) ya da 'dev', ve build zamanı (ISO). */
+declare const __APP_VERSION__: string
+declare const __BUILD_TIME__: string

@@ -214,6 +214,20 @@ export default function Ayarlar() {
         >
           Çıkış Yap
         </button>
+
+        {/* Sürüm damgası: kurulu uygulamanın güncel olup olmadığı buradan
+            anlaşılır (GitHub'daki son commit ile aynı olmalı) */}
+        <div className="pt-1 text-center text-xs text-faint">
+          Sürüm {__APP_VERSION__} ·{' '}
+          {new Date(__BUILD_TIME__).toLocaleString('tr-TR', {
+            timeZone: 'Europe/Istanbul',
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+          })}
+        </div>
       </div>
       <div className="h-10" />
     </div>
