@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { istanbulTodayISO, shiftDaysISO } from '../../lib/dates'
+import { mesaiTumSayfalar } from './sayfa'
 
 export interface MesaiKayit {
   id: string
@@ -48,7 +49,7 @@ export function useMyMesai(businessId: string) {
 
 /**
  * All staff mesai rows for the finance report, scoped to an Istanbul date
- * range (inclusive, YYYY-MM-DD). `range = null` → all time (capped at 1000).
+ * range (inclusive, YYYY-MM-DD). `range = null` → all time (paged, no cap).
  * Istanbul is UTC+3 year-round, so the day bounds map cleanly to +03:00.
  */
 export function useMesaiKayitlari(
@@ -58,23 +59,24 @@ export function useMesaiKayitlari(
   return useQuery({
     queryKey: ['mesai-all', businessId, range?.start ?? 'all', range?.end ?? 'all'],
     queryFn: async (): Promise<MesaiKayit[]> => {
-      let q = supabase
-        .from('mesai_kayitlari')
-        .select(
-          'id, profile_id, tip, kaynak, mesafe_m, created_at, profile:profiles!mesai_kayitlari_profile_id_fkey(full_name)',
-        )
-        .eq('business_id', businessId)
-        .order('created_at', { ascending: false })
-      if (range) {
-        q = q
-          .gte('created_at', `${range.start}T00:00:00+03:00`)
-          .lte('created_at', `${range.end}T23:59:59.999+03:00`)
-      } else {
-        q = q.limit(1000)
-      }
-      const { data, error } = await q
-      if (error) throw error
-      return data as unknown as MesaiKayit[]
+      // Saat raporu bu satırların eşleşmesi — tek select 1000 satırda
+      // sessizce kırpılır, o yüzden sayfalı (src/features/mesai/sayfa.ts)
+      return mesaiTumSayfalar<MesaiKayit>((sonId, limit) => {
+        let q = supabase
+          .from('mesai_kayitlari')
+          .select('id, profile_id, tip, kaynak, mesafe_m, created_at, profile:profiles!mesai_kayitlari_profile_id_fkey(full_name)')
+          .eq('business_id', businessId)
+        if (range) {
+          q = q
+            .gte('created_at', `${range.start}T00:00:00+03:00`)
+            .lte('created_at', `${range.end}T23:59:59.999+03:00`)
+        }
+        if (sonId !== null) q = q.gt('id', sonId)
+        return q.order('id', { ascending: true }).limit(limit) as unknown as PromiseLike<{
+          data: MesaiKayit[] | null
+          error: unknown
+        }>
+      })
     },
     enabled: businessId !== '',
   })
@@ -89,24 +91,25 @@ export function useMesaiKisiKayitlari(
   return useQuery({
     queryKey: ['mesai-kisi', businessId, profileId, range?.start ?? 'all', range?.end ?? 'all'],
     queryFn: async (): Promise<MesaiKayit[]> => {
-      let q = supabase
-        .from('mesai_kayitlari')
-        .select(
-          'id, profile_id, tip, kaynak, mesafe_m, created_at, profile:profiles!mesai_kayitlari_profile_id_fkey(full_name)',
-        )
-        .eq('business_id', businessId)
-        .eq('profile_id', profileId)
-        .order('created_at', { ascending: false })
-      if (range) {
-        q = q
-          .gte('created_at', `${range.start}T00:00:00+03:00`)
-          .lte('created_at', `${range.end}T23:59:59.999+03:00`)
-      } else {
-        q = q.limit(1000)
-      }
-      const { data, error } = await q
-      if (error) throw error
-      return data as unknown as MesaiKayit[]
+      // Saat raporu bu satırların eşleşmesi — tek select 1000 satırda
+      // sessizce kırpılır, o yüzden sayfalı (src/features/mesai/sayfa.ts)
+      return mesaiTumSayfalar<MesaiKayit>((sonId, limit) => {
+        let q = supabase
+          .from('mesai_kayitlari')
+          .select('id, profile_id, tip, kaynak, mesafe_m, created_at, profile:profiles!mesai_kayitlari_profile_id_fkey(full_name)')
+          .eq('business_id', businessId)
+          .eq('profile_id', profileId)
+        if (range) {
+          q = q
+            .gte('created_at', `${range.start}T00:00:00+03:00`)
+            .lte('created_at', `${range.end}T23:59:59.999+03:00`)
+        }
+        if (sonId !== null) q = q.gt('id', sonId)
+        return q.order('id', { ascending: true }).limit(limit) as unknown as PromiseLike<{
+          data: MesaiKayit[] | null
+          error: unknown
+        }>
+      })
     },
     enabled: businessId !== '' && profileId !== '',
   })
