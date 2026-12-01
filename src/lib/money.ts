@@ -19,17 +19,32 @@ export function formatTL(kurus: number, opts: { decimals?: 0 | 2 } = {}): string
 }
 
 /**
- * Parses user input ("850", "1250,50", "1250.50") to integer kuruş.
- * Thousands separators are rejected (ambiguous) — returns null on any
- * input that isn't a plain amount with at most 2 decimals.
+ * Parses user input to integer kuruş. Accepted:
+ *  - plain: "850", "1250,50", "1250.50" (dot or comma decimal, ≤ 2 digits)
+ *  - tr-TR grouped: "10.000", "10.000,50", "1.234.567,89" — dots are thousands
+ *    separators ONLY in 3-digit groups, decimals then need a comma.
+ * "10.00" stays a decimal (2 digits after the dot); "10,000" (English
+ * grouping) is ambiguous and rejected. Returns null on anything else.
  */
 export function parseTLToKurus(input: string): number | null {
   const cleaned = input.replace(/[₺\s]/g, '')
   if (!cleaned) return null
-  const match = /^(\d{1,10})(?:[.,](\d{1,2}))?$/.exec(cleaned)
-  if (!match) return null
-  const whole = Number(match[1])
-  const frac = match[2] ? Number(match[2].padEnd(2, '0')) : 0
+  let wholeDigits: string
+  let fracDigits: string | undefined
+  const plain = /^(\d{1,10})(?:[.,](\d{1,2}))?$/.exec(cleaned)
+  const grouped = plain ? null : /^(\d{1,3}(?:\.\d{3})+)(?:,(\d{1,2}))?$/.exec(cleaned)
+  if (plain) {
+    wholeDigits = plain[1]
+    fracDigits = plain[2]
+  } else if (grouped) {
+    wholeDigits = grouped[1].replace(/\./g, '')
+    fracDigits = grouped[2]
+    if (wholeDigits.length > 10) return null
+  } else {
+    return null
+  }
+  const whole = Number(wholeDigits)
+  const frac = fracDigits ? Number(fracDigits.padEnd(2, '0')) : 0
   return whole * 100 + frac
 }
 
