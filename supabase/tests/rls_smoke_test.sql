@@ -2800,6 +2800,91 @@ begin
 
   raise notice 'PASS 45: fatura alanları finans-only, kesildi ⇒ no+tarih, KDV oranı 0/1/10/20, fatura no tekil, aylık KDV özeti finans-only (066)';
 
+  -- ── PASS 46: müşteri tipi + gider KDV/belge + ödenecek KDV özeti (067) ──
+  -- (a) müşteri tipi: personel de yazar (finans alanı değil), geçersiz değer reddedilir
+  perform pg_temp.login(u_personel);
+  insert into kayitlar (business_id, plaka, musteri_adi, created_by, musteri_tipi)
+  values (v_servis, '34 RLS 067', 'Tip Testi', u_personel, 'GALERI')
+  returning id into v_kayit;
+  perform pg_temp.logout();
+  if (select musteri_tipi from kayitlar where id = v_kayit) is distinct from 'GALERI' then
+    raise exception 'FAIL: personel müşteri tipini yazamadı (067)';
+  end if;
+  begin
+    update kayitlar set musteri_tipi = 'UZAYLI' where id = v_kayit;
+    raise exception 'FAIL: geçersiz müşteri tipi kabul edildi (067)';
+  exception when check_violation then null;
+  end;
+
+  -- (b) gider KDV/belge: finans manuel gider girer; belge yalnızca GİDER'de, oran 0/1/10/20
+  perform pg_temp.login(u_muhasebe);
+  insert into islemler
+    (business_id, tur, tutar, baslik, kaynak, durum, created_by, odeme_yontemi,
+     kdv_orani, belge_turu, belge_no, islem_tarihi)
+  values
+    (v_servis, 'GIDER', 600.00, 'RLS 067 gider', 'MANUEL', 'BEKLIYOR', u_muhasebe, 'NAKIT',
+     20, 'FATURA', 'TED-067-1', '2026-01-20')
+  returning id into v_gider;
+  begin
+    insert into islemler
+      (business_id, tur, tutar, baslik, kaynak, durum, created_by, belge_turu)
+    values (v_servis, 'GELIR', 10.00, 'RLS 067 gelir belge', 'MANUEL', 'BEKLIYOR', u_muhasebe, 'FATURA');
+    raise exception 'FAIL: gelir işlemine belge türü yazılabildi (067)';
+  exception when check_violation then null;
+  end;
+  perform pg_temp.logout();
+  -- islemler'de istemci UPDATE politikası yok: kısıtlar sahip olarak sınanır
+  -- (BEKLIYOR satır, değişmezlik guard'ı izin verir)
+  begin
+    update islemler set kdv_orani = 18 where id = v_gider;
+    raise exception 'FAIL: işlemde geçersiz KDV oranı kabul edildi (067)';
+  exception when check_violation then null;
+  end;
+  begin
+    update islemler set belge_turu = 'MAKBUZ' where id = v_gider;
+    raise exception 'FAIL: geçersiz belge türü kabul edildi (067)';
+  exception when check_violation then null;
+  end;
+
+  -- (c) onaylanınca indirilecek KDV özete girer: 600 ₺ %20 → 100,00
+  perform pg_temp.login(u_yonetici);
+  perform approve_islem(v_gider, 'NAKIT');
+  perform pg_temp.logout();
+
+  -- (d) onaylanmış işlemin KDV/belge alanı değiştirilemez (değişmezlik guard'ı)
+  begin
+    update islemler set belge_turu = 'FIS' where id = v_gider;
+    raise exception 'FAIL: onaylı işlemin belge türü değiştirilebildi (067)';
+  exception when others then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+  end;
+
+  perform pg_temp.login(u_muhasebe);
+  select count(*) into n from v_kdv_ozet_aylik v
+  where v.business_id = v_servis and v.ay = '2026-01-01'
+    and v.indirilecek_kdv = (
+      select sum(round(i.tutar * i.kdv_orani / (100 + i.kdv_orani), 2)) from islemler i
+      where i.business_id = v_servis and i.durum = 'ONAYLANDI' and i.tur = 'GIDER'
+        and i.belge_turu = 'FATURA' and i.kdv_orani is not null
+        and i.kaynak::text not in ('TRANSFER', 'CEPTEN')
+        and i.islem_tarihi >= '2026-01-01' and i.islem_tarihi < '2026-02-01')
+    and v.indirilecek_kdv >= 100.00
+    and v.odenecek_kdv = v.hesaplanan_kdv - v.indirilecek_kdv;
+  if n <> 1 then
+    raise exception 'FAIL: v_kdv_ozet_aylik indirilecek KDV / ödenecek KDV tutmuyor (067)';
+  end if;
+  perform pg_temp.logout();
+
+  -- (e) Personel ödenecek KDV özetini göremez
+  perform pg_temp.login(u_personel);
+  select count(*) into n from v_kdv_ozet_aylik;
+  perform pg_temp.logout();
+  if n <> 0 then
+    raise exception 'FAIL: personel ödenecek KDV özetini görüyor (% satır) (067)', n;
+  end if;
+
+  raise notice 'PASS 46: müşteri tipi, gider KDV/belge kısıtları, onaylı satır değişmez, ödenecek KDV = hesaplanan − indirilecek, finans-only (067)';
+
   raise notice '';
   raise notice '=== ALL TESTS PASSED (rolling back — no test data persists) ===';
 end;
