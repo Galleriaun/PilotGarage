@@ -6,7 +6,7 @@ import { tumSayfalar } from '../../lib/sayfala'
 import { odemeSirasi } from '../../lib/siralama'
 import type { OdemeYontemi, Profile, Role } from '../../lib/types'
 import type { IslemTur } from '../finans/types'
-import type { CariIsletme, Istek, IstekTur, Izin, Member, PersonelOdeme, PrimPaket } from './types'
+import type { CariIsletme, Istek, IstekTur, Izin, Member, PersonelOdeme, PrimPaket, TopluFatura } from './types'
 
 async function currentUserId(): Promise<string> {
   const { data } = await supabase.auth.getSession()
@@ -592,6 +592,106 @@ export function useUpdateCari() {
       if (error) throw error
     },
   )
+}
+
+/** 069: carinin ödeme düzeni (vade günü + fatura periyodu). */
+export function useUpdateCariDuzen() {
+  return useCariMutation(
+    async (input: { id: string; vadeGunu: number | null; periyot: 'HAFTALIK' | 'AYLIK' | null }) => {
+      const { data, error } = await supabase
+        .from('cari_isletmeler')
+        .update({ vade_gunu: input.vadeGunu, fatura_periyodu: input.periyot })
+        .eq('id', input.id)
+        .select('id')
+      if (error) throw error
+      if (!data || data.length === 0) throw new Error('Kaydedilemedi — yetkiniz yok.')
+    },
+  )
+}
+
+export interface FaturasizKayit {
+  id: string
+  tarih: string
+  durum: string
+  fatura_kesildi?: boolean
+  tutar: number | string | null
+  paket: { price: number | string } | null
+}
+
+/** 069: carinin tamamlanmış ve faturası kesilmemiş işleri (haftalık fatura listesi). Sayfalı. */
+export function useCariFaturasizKayitlar(cariId: string) {
+  return useQuery({
+    queryKey: ['cari-faturasiz', cariId],
+    queryFn: async (): Promise<FaturasizKayit[]> =>
+      tumSayfalar<FaturasizKayit>((sonId, limit) => {
+        let q = supabase
+          .from('kayitlar')
+          .select('id, tarih, durum, fatura_kesildi, tutar, paket:paketler(price)')
+          .eq('cari_isletme_id', cariId)
+          .eq('durum', 'TAMAMLANDI')
+          .eq('fatura_kesildi', false)
+        if (sonId !== null) q = q.gt('id', sonId)
+        return q.order('id', { ascending: true }).limit(limit) as unknown as PromiseLike<{
+          data: FaturasizKayit[] | null
+          error: unknown
+        }>
+      }),
+    enabled: cariId !== '',
+  })
+}
+
+/** 069: carinin kesilmiş toplu faturaları (yeniden eskiye). */
+export function useTopluFaturalar(cariId: string) {
+  return useQuery({
+    queryKey: ['toplu-fatura', cariId],
+    queryFn: async (): Promise<TopluFatura[]> => {
+      const { data, error } = await supabase
+        .from('toplu_faturalar')
+        .select('*')
+        .eq('cari_isletme_id', cariId)
+        .order('donem_bas', { ascending: false })
+        .limit(200)
+      if (error) throw error
+      return data as TopluFatura[]
+    },
+    enabled: cariId !== '',
+  })
+}
+
+function useTopluFaturaMutation<TInput>(fn: (input: TInput) => Promise<void>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['toplu-fatura'] })
+      void queryClient.invalidateQueries({ queryKey: ['cari-faturasiz'] })
+      void queryClient.invalidateQueries({ queryKey: ['kayitlar'] })
+      void queryClient.invalidateQueries({ queryKey: ['kdv-aylik'] })
+    },
+  })
+}
+
+export function useTopluFaturaKes() {
+  return useTopluFaturaMutation(
+    async (input: { cariId: string; bas: string; bit: string; no: string; tarih: string; kdv: number }) => {
+      const { error } = await supabase.rpc('toplu_fatura_kes', {
+        p_cari: input.cariId,
+        p_bas: input.bas,
+        p_bit: input.bit,
+        p_no: input.no,
+        p_tarih: input.tarih,
+        p_kdv: input.kdv,
+      })
+      if (error) throw error
+    },
+  )
+}
+
+export function useTopluFaturaIptal() {
+  return useTopluFaturaMutation(async ({ id }: { id: string }) => {
+    const { error } = await supabase.rpc('toplu_fatura_iptal', { p_id: id })
+    if (error) throw error
+  })
 }
 
 export function useDeleteCari() {

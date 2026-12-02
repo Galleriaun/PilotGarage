@@ -19,6 +19,7 @@ import {
   useYansitHareket,
 } from './api'
 import type { CariHareket } from './types'
+import DuzenliCariPanel from './DuzenliCariPanel'
 import { bakiyeTag, cariBakiyeKurus } from './Isletmeler'
 import {
   Avatar,
@@ -406,6 +407,9 @@ export default function IsletmeDetay() {
             <span className="text-[13.5px] font-semibold text-ink">Ödeme Topla</span>
           </button>
         </div>
+
+        {/* Düzenli cari (069): ödeme düzeni, haftalık fatura, aylık alacak */}
+        <DuzenliCariPanel isletme={isletme} />
 
         {/* Hareketler */}
         <div>

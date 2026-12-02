@@ -85,7 +85,24 @@ export interface CariIsletme {
   note: string
   /** Telefon, ulusal 10 hane (036); '' = girilmedi. +90 UI'da sabittir. */
   telefon: string
+  /** 069 düzenli cari: sonraki ayın ödeme günü (1–28) ve fatura düzeni; kolon yoksa undefined */
+  vade_gunu?: number | null
+  fatura_periyodu?: 'HAFTALIK' | 'AYLIK' | null
   hareketler: CariHareket[]
+}
+
+/** 069: bir cariye kesilmiş haftalık/aylık toplu fatura. */
+export interface TopluFatura {
+  id: string
+  cari_isletme_id: string | null
+  donem_bas: string
+  donem_bit: string
+  fatura_no: string
+  fatura_tarihi: string
+  kdv_orani: number
+  adet: number
+  tutar: number | string
+  created_at: string
 }
 
 // ── İstekler (037) ──
