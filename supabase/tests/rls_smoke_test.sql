@@ -112,6 +112,10 @@ declare
   v_cari68  uuid;
   v_cari68g uuid; -- 068 başka işletmenin carisi
   v_islem68 uuid;
+  v_cari69   uuid; -- 069 tek cari aktarım + toplu fatura
+  v_kayit69  uuid;
+  v_fatura69 uuid;
+  v_sonuc69  jsonb;
   v_durum text;
   gelir_before numeric;
   gider_before numeric;
@@ -3002,6 +3006,133 @@ begin
   end if;
 
   raise notice 'PASS 47: vadeli kayıt — finans-only, yöntemsiz, aynı işletmenin carisi, tamamlanınca cariye borç (kasa değil), tek borç, tekrar-onaya red, tahsilat→Onay→kasa, tahsil edilen borç kalır, silinen kaydın borcu gider (068)';
+
+  -- ── PASS 48: harici (eksper.mobi) aktarım + haftalık toplu fatura + vade (069) ──
+  insert into cari_isletmeler (business_id, name, vade_gunu, fatura_periyodu)
+  values (v_galeri, 'RLS 069 Arabam', 17, 'HAFTALIK') returning id into v_cari69;
+
+  -- (a) vade günü 1–28, periyot HAFTALIK/AYLIK
+  begin
+    update cari_isletmeler set vade_gunu = 31 where id = v_cari69;
+    raise exception 'FAIL: geçersiz vade günü kabul edildi (069)';
+  exception when check_violation then null;
+  end;
+
+  -- (b) personel aktaramaz
+  perform pg_temp.login(u_personel);
+  begin
+    perform harici_is_emri_aktar(v_galeri, v_cari69, 'EKSPER', '[]'::jsonb);
+    raise exception 'FAIL: personel harici aktarım yapabildi (069)';
+  exception when others then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+  end;
+  perform pg_temp.logout();
+
+  -- (c) sahip (SQL editörü / otomasyon) aktarır: vadeli TAMAMLANDI kayıt + cariye borç, kasa geliri yok
+  select harici_is_emri_aktar(v_galeri, v_cari69, 'EKSPER', jsonb_build_array(
+    jsonb_build_object('id','RLS-1','tarih','2026-01-05','plaka','35 RLS 691','arac','OPEL ASTRA',
+                       'musteri','ARABAM.COM TRİNK SAT','tutar','2210.00','not','RID 1'),
+    jsonb_build_object('id','RLS-2','tarih','2026-01-07','plaka','35 RLS 692','arac','RENAULT MEGANE',
+                       'musteri','ARABAM.COM TEDARİK','tutar','1500.00','not','Mobil — Karşıyaka'),
+    jsonb_build_object('id','RLS-3','tarih','2026-01-13','plaka','35 RLS 693','arac','FIAT EGEA',
+                       'musteri','ARABAM.COM TRİNK SAT','tutar','2210.00','not','')
+  )) into v_sonuc69;
+  if (v_sonuc69->>'eklenen')::int <> 3 or (v_sonuc69->>'atlanan')::int <> 0 then
+    raise exception 'FAIL: aktarım sonucu beklenmedik: % (069)', v_sonuc69;
+  end if;
+  select count(*) into n from kayitlar
+  where business_id = v_galeri and harici_kaynak = 'EKSPER' and harici_id in ('RLS-1','RLS-2','RLS-3')
+    and durum = 'TAMAMLANDI' and cari_isletme_id = v_cari69 and tutar is not null
+    and musteri_tipi = 'ARABAM' and created_by is null;
+  if n <> 3 then
+    raise exception 'FAIL: aktarılan kayıtlar vadeli/tutarlı/Otomatik doğmadı (% / 3) (069)', n;
+  end if;
+  select count(*) into n from cari_hareketler h join kayitlar k on k.id = h.kayit_id
+  where k.harici_id in ('RLS-1','RLS-2','RLS-3') and h.cari_isletme_id = v_cari69 and h.kasa_durumu = 'YOK';
+  if n <> 3 then raise exception 'FAIL: aktarılan işler cariye borç yazmadı (069)'; end if;
+  if exists (select 1 from cari_hareketler h join kayitlar k on k.id = h.kayit_id
+             where k.harici_id in ('RLS-1','RLS-2','RLS-3') and h.tarih <> k.tarih) then
+    raise exception 'FAIL: vadeli borç işin tarihini taşımıyor (069)';
+  end if;
+  if exists (select 1 from islemler i join kayitlar k on k.id = i.kayit_id where k.harici_id like 'RLS-%') then
+    raise exception 'FAIL: aktarılan iş kasa geliri doğurdu (069)';
+  end if;
+  if exists (select 1 from notifications nt join kayitlar k on nt.link = '/kayit/' || k.id where k.harici_id like 'RLS-%') then
+    raise exception 'FAIL: toplu aktarım "yeni kayıt" bildirimi üretti (069)';
+  end if;
+
+  -- (d) aynı iş emri ikinci kez aktarılamaz (tekrar çalıştırma güvenli)
+  select harici_is_emri_aktar(v_galeri, v_cari69, 'EKSPER', jsonb_build_array(
+    jsonb_build_object('id','RLS-1','tarih','2026-01-05','plaka','35 RLS 691','arac','X','musteri','Y','tutar','9999.00','not','')
+  )) into v_sonuc69;
+  if (v_sonuc69->>'eklenen')::int <> 0 or (v_sonuc69->>'atlanan')::int <> 1 then
+    raise exception 'FAIL: tekrar aktarım çift kayıt açtı: % (069)', v_sonuc69;
+  end if;
+
+  -- (e) harici kimlik istemciden değiştirilemez
+  perform pg_temp.login(u_yonetici);
+  begin
+    update kayitlar set harici_id = 'SAHTE' where business_id = v_galeri and harici_id = 'RLS-1';
+    raise exception 'FAIL: harici_id istemciden değiştirilebildi (069)';
+  exception when others then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+  end;
+
+  -- (f) haftalık toplu fatura: 5–11 Ocak'taki 2 iş tek faturada, 13 Ocak'taki dışarıda
+  select toplu_fatura_kes(v_cari69, '2026-01-05', '2026-01-11', 'RLS-FTR-1', '2026-01-12', 20) into v_fatura69;
+  perform pg_temp.logout();
+  select count(*) into n from kayitlar
+  where toplu_fatura_id = v_fatura69 and fatura_kesildi and fatura_no = 'RLS-FTR-1'
+    and fatura_tarihi = '2026-01-12' and kdv_orani = 20;
+  if n <> 2 then raise exception 'FAIL: toplu fatura % kayda işlendi, 2 olmalı (069)', n; end if;
+  if (select fatura_kesildi from kayitlar where harici_id = 'RLS-3' and business_id = v_galeri) then
+    raise exception 'FAIL: dönem dışı iş faturaya girdi (069)';
+  end if;
+  if (select tutar from toplu_faturalar where id = v_fatura69) is distinct from 3710.00
+     or (select adet from toplu_faturalar where id = v_fatura69) is distinct from 2 then
+    raise exception 'FAIL: toplu fatura tutar/adet yanlış (069)';
+  end if;
+
+  -- (g) aynı dönemde faturalanacak iş kalmadıysa ikinci fatura reddedilir; aynı numara reddedilir
+  perform pg_temp.login(u_muhasebe);
+  begin
+    perform toplu_fatura_kes(v_cari69, '2026-01-05', '2026-01-11', 'RLS-FTR-2', '2026-01-12', 20);
+    raise exception 'FAIL: boş dönem için fatura kesildi (069)';
+  exception when others then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+  end;
+  perform pg_temp.logout();
+  perform pg_temp.login(u_yonetici);
+  begin
+    perform toplu_fatura_kes(v_cari69, '2026-01-12', '2026-01-18', 'rls-ftr-1', '2026-01-19', 20);
+    raise exception 'FAIL: aynı fatura numarası ikinci kez kullanıldı (069)';
+  exception when others then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+  end;
+
+  -- (h) toplu fatura iptali kayıtları faturasız hâle döndürür
+  perform toplu_fatura_iptal(v_fatura69);
+  perform pg_temp.logout();
+  if exists (select 1 from kayitlar where toplu_fatura_id = v_fatura69 or fatura_no = 'RLS-FTR-1') then
+    raise exception 'FAIL: toplu fatura iptali kayıtları temizlemedi (069)';
+  end if;
+  if exists (select 1 from toplu_faturalar where id = v_fatura69) then
+    raise exception 'FAIL: iptal edilen toplu fatura duruyor (069)';
+  end if;
+
+  -- (i) Personel toplu faturaları göremez, kesemez
+  perform pg_temp.login(u_personel);
+  select count(*) into n from toplu_faturalar;
+  if n <> 0 then raise exception 'FAIL: personel toplu faturaları görüyor (069)'; end if;
+  begin
+    perform toplu_fatura_kes(v_cari69, '2026-01-12', '2026-01-18', 'RLS-FTR-3', '2026-01-19', 20);
+    raise exception 'FAIL: personel toplu fatura kesebildi (069)';
+  exception when others then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+  end;
+  perform pg_temp.logout();
+
+  raise notice 'PASS 48: harici aktarım (finans/otomasyon, vadeli, borçlu, bildirimsiz, tekrar güvenli, kimlik değişmez) + haftalık toplu fatura (dönem, tutar, tekil no, iptal) + vade günü (069)';
 
   raise notice '';
   raise notice '=== ALL TESTS PASSED (rolling back — no test data persists) ===';
