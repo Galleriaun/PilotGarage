@@ -6,6 +6,7 @@ import { EmptyState, KayitThumb, SearchAddBar, StatusPill } from './components'
 import { SwapIcon } from './icons'
 import { KayitCardMeta } from './YoneticiHome'
 import { BellButton, ProfileButton } from '../settings/HeaderButtons'
+import { WebRandevuKarti } from '../randevu/WebRandevuKarti'
 import type { KayitDurum } from './types'
 
 type Filter = 'ALL' | KayitDurum
@@ -84,6 +85,8 @@ export default function PersonelHome() {
           </svg>
         </button>
       </div>
+
+      <WebRandevuKarti />
 
       <div className="px-6 pt-[14px]">
         <SearchAddBar

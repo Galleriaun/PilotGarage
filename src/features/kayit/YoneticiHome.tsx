@@ -9,6 +9,7 @@ import { DURUM_META, DURUM_ORDER } from './durum'
 import { GearIcon, SwapIcon } from './icons'
 import { BellButton, TrashHeaderButton } from '../settings/HeaderButtons'
 import type { Kayit, KayitDurum } from './types'
+import { WebRandevuKarti } from '../randevu/WebRandevuKarti'
 
 type Filter = 'ALL' | 'ONAYLANMAMIS' | KayitDurum
 
@@ -170,6 +171,8 @@ export default function YoneticiHome() {
           </div>
         </div>
       </div>
+
+      <WebRandevuKarti />
 
       {/* Arama + Ekle */}
       <div className="px-6 pt-[18px]">
