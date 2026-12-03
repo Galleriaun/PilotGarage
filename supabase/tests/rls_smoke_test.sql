@@ -64,6 +64,16 @@ begin
 end;
 $$;
 
+-- 071: anonim ziyaretçi (web sitesi) — PostgREST anon rolü
+create function pg_temp.anon() returns void
+language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('role', 'anon')::text, true);
+  perform set_config('request.jwt.claim.sub', '', true);
+  perform set_config('role', 'anon', true);
+end;
+$$;
+
 create function pg_temp.logout() returns void
 language plpgsql as $$
 begin
@@ -117,6 +127,9 @@ declare
   v_fatura69 uuid;
   v_sonuc69  jsonb;
   v_durum text;
+  v_randevu71 uuid; -- 071 web randevusu
+  v_kayit71   uuid;
+  v_sonuc71   jsonb;
   gelir_before numeric;
   gider_before numeric;
   gelir_after numeric;
@@ -3133,6 +3146,204 @@ begin
   perform pg_temp.logout();
 
   raise notice 'PASS 48: harici aktarım (finans/otomasyon, vadeli, borçlu, bildirimsiz, tekrar güvenli, kimlik değişmez) + haftalık toplu fatura (dönem, tutar, tekil no, iptal) + vade günü (069)';
+
+  -- ── PASS 49: web randevusu — anonim yalnızca sınırlı INSERT RPC'si, okuma yok, para yok (071) ──
+  -- Site sunucusunun anahtarı (test değeri; canlı anahtar işlem geri alınınca geri gelir)
+  delete from web_randevu_anahtar;
+  insert into web_randevu_anahtar (anahtar_hash)
+  values (encode(sha256(convert_to('rls-test-anahtar-071', 'UTF8')), 'hex'));
+
+  -- (a) yetkiler: anon yalnızca oluşturma RPC'sini çağırabilir; tabloyu okuyamaz, diğer RPC'leri çağıramaz
+  if has_table_privilege('anon', 'public.web_randevular', 'select')
+     or has_table_privilege('anon', 'public.web_randevular', 'insert')
+     or has_table_privilege('anon', 'public.web_randevu_anahtar', 'select')
+     or has_table_privilege('authenticated', 'public.web_randevu_anahtar', 'select') then
+    raise exception 'FAIL: anon/authenticated web randevu tablolarına doğrudan erişebiliyor (071)';
+  end if;
+  if not has_function_privilege('anon', 'public.web_randevu_olustur(text,text,text,text,text,text,text,date,text,text,boolean,text,jsonb)', 'execute') then
+    raise exception 'FAIL: anon web randevusu oluşturamıyor (071)';
+  end if;
+  if has_function_privilege('anon', 'public.web_randevu_durum(uuid,text)', 'execute')
+     or has_function_privilege('anon', 'public.web_randevu_kayda_donustur(uuid,text,uuid)', 'execute') then
+    raise exception 'FAIL: anon randevu durumunu/dönüşümünü çağırabiliyor (071)';
+  end if;
+
+  -- (b) yanlış anahtar reddedilir (anon key tek başına yetmez — yalnızca site sunucusu yazar)
+  perform pg_temp.anon();
+  begin
+    perform web_randevu_olustur(p_anahtar => 'yanlis', p_ip => '198.51.100.1', p_ad => 'Test Ziyaretçi',
+      p_telefon => '0542 000 71 01', p_kvkk => true);
+    raise exception 'FAIL: yanlış anahtarla randevu oluşturuldu (071)';
+  exception when others then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+  end;
+
+  -- (c) KVKK onayı ve geçerli telefon şart
+  begin
+    perform web_randevu_olustur(p_anahtar => 'rls-test-anahtar-071', p_ip => '198.51.100.1', p_ad => 'Test Ziyaretçi',
+      p_telefon => '0542 000 71 01', p_kvkk => false);
+    raise exception 'FAIL: KVKK onayı olmadan randevu oluşturuldu (071)';
+  exception when others then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+  end;
+  begin
+    perform web_randevu_olustur(p_anahtar => 'rls-test-anahtar-071', p_ip => '198.51.100.1', p_ad => 'Test Ziyaretçi',
+      p_telefon => '12345', p_kvkk => true);
+    raise exception 'FAIL: geçersiz telefonla randevu oluşturuldu (071)';
+  exception when others then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+  end;
+
+  -- (d) geçerli çağrı: SERVIS'e YENI randevu, telefon 5XXXXXXXXX biçiminde, kaynak süzülmüş
+  select web_randevu_olustur(p_anahtar => 'rls-test-anahtar-071', p_ip => '198.51.100.1',
+    p_ad => '  Test Ziyaretçi  ', p_telefon => '+90 (542) 000 71 01', p_plaka => '35 rls 071',
+    p_arac => 'Fiat Egea 2019', p_paket => 'FIRST CLASS', p_tarih => istanbul_today() + 1, p_saat => '10:30',
+    p_not => 'Öğleden önce', p_kvkk => true,
+    p_kaynak => '{"gclid":"TEST-GCLID","utm_source":"google","kotu_alan":"x"}'::jsonb) into v_sonuc71;
+  perform pg_temp.logout();
+  if coalesce((v_sonuc71->>'ok')::boolean, false) is not true then
+    raise exception 'FAIL: web randevusu sonucu beklenmedik: % (071)', v_sonuc71;
+  end if;
+  if v_sonuc71 ? 'id' then
+    raise exception 'FAIL: anonim çağrıya kayıt kimliği döndü (071)';
+  end if;
+  select id into v_randevu71 from web_randevular
+  where telefon = '5420007101' and business_id = v_servis and durum = 'YENI'
+    and ad_soyad = 'Test Ziyaretçi' and plaka = '35 RLS 071' and kayit_id is null and kvkk_onay_at is not null;
+  if v_randevu71 is null then raise exception 'FAIL: web randevusu SERVIS''e YENI olarak düşmedi (071)'; end if;
+  if (select kaynak from web_randevular where id = v_randevu71) <> '{"gclid":"TEST-GCLID","utm_source":"google"}'::jsonb then
+    raise exception 'FAIL: randevu kaynağı süzülmedi (071)';
+  end if;
+  if (select ip_hash from web_randevular where id = v_randevu71) is null
+     or (select ip_hash from web_randevular where id = v_randevu71) like '%198.51%' then
+    raise exception 'FAIL: IP ham saklandı ya da hiç saklanmadı (071)';
+  end if;
+  if not exists (select 1 from notifications where profile_id = u_personel and type = 'KAYIT' and link = '/randevular') then
+    raise exception 'FAIL: SERVIS personeline web randevusu bildirimi gitmedi (071)';
+  end if;
+
+  -- (e) bal tuzağı dolu → bot "başarılı" görür, kayıt açılmaz
+  perform pg_temp.anon();
+  select web_randevu_olustur(p_anahtar => 'rls-test-anahtar-071', p_ip => '198.51.100.2', p_ad => 'Bot',
+    p_telefon => '0542 000 71 02', p_kvkk => true, p_tuzak => 'http://spam') into v_sonuc71;
+  perform pg_temp.logout();
+  if coalesce((v_sonuc71->>'ok')::boolean, false) is not true
+     or exists (select 1 from web_randevular where telefon = '5420007102') then
+    raise exception 'FAIL: bal tuzağı çalışmadı (071)';
+  end if;
+
+  -- (f) hız sınırı: aynı telefon 24 saatte en fazla 2; aynı IP saatte en fazla 5
+  perform pg_temp.anon();
+  perform web_randevu_olustur(p_anahtar => 'rls-test-anahtar-071', p_ip => '198.51.100.3', p_ad => 'Test Ziyaretçi',
+    p_telefon => '05420007101', p_kvkk => true);
+  begin
+    perform web_randevu_olustur(p_anahtar => 'rls-test-anahtar-071', p_ip => '198.51.100.4', p_ad => 'Test Ziyaretçi',
+      p_telefon => '5420007101', p_kvkk => true);
+    raise exception 'FAIL: aynı telefondan 3. randevu kabul edildi (071)';
+  exception when others then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+  end;
+  for i in 1..5 loop
+    perform web_randevu_olustur(p_anahtar => 'rls-test-anahtar-071', p_ip => '198.51.100.9', p_ad => 'IP Test',
+      p_telefon => '054200072' || lpad(i::text, 2, '0'), p_kvkk => true);
+  end loop;
+  begin
+    perform web_randevu_olustur(p_anahtar => 'rls-test-anahtar-071', p_ip => '198.51.100.9', p_ad => 'IP Test',
+      p_telefon => '05420007299', p_kvkk => true);
+    raise exception 'FAIL: aynı IP''den saatte 6. randevu kabul edildi (071)';
+  exception when others then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+  end;
+  perform pg_temp.logout();
+
+  -- (g) genel sınır: son bir saatte 30 randevu varsa yenisi reddedilir
+  insert into web_randevular (business_id, ad_soyad, telefon, kvkk_onay_at, ip_hash)
+  select v_servis, 'Toplu ' || g, '54200073' || lpad(g::text, 2, '0'), now(), 'test'
+  from generate_series(1, 30) g;
+  perform pg_temp.anon();
+  begin
+    perform web_randevu_olustur(p_anahtar => 'rls-test-anahtar-071', p_ip => '198.51.100.50', p_ad => 'Genel Test',
+      p_telefon => '05420007400', p_kvkk => true);
+    raise exception 'FAIL: genel saatlik sınır aşıldığında randevu kabul edildi (071)';
+  exception when others then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+  end;
+  -- anon tabloyu okuyamaz
+  begin
+    select count(*) into n from web_randevular;
+    raise exception 'FAIL: anon web randevularını okudu (071)';
+  exception when insufficient_privilege then null;
+  end;
+  perform pg_temp.logout();
+  delete from web_randevular where ip_hash = 'test';
+
+  -- (h) görünürlük: SERVIS personeli görür; bekleyen kullanıcı görmez; doğrudan yazamaz
+  perform pg_temp.login(u_pending);
+  select count(*) into n from web_randevular;
+  if n <> 0 then raise exception 'FAIL: bekleyen kullanıcı web randevularını görüyor (071)'; end if;
+  perform pg_temp.logout();
+  perform pg_temp.login(u_personel);
+  select count(*) into n from web_randevular where id = v_randevu71;
+  if n <> 1 then raise exception 'FAIL: SERVIS personeli web randevusunu görmüyor (071)'; end if;
+  begin
+    update web_randevular set durum = 'IPTAL' where id = v_randevu71;
+    raise exception 'FAIL: personel randevuyu doğrudan güncelledi (071)';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- (i) durum RPC'si: ARANDI geçer, geçersiz durum ve GELDI elle verilemez
+  perform web_randevu_durum(v_randevu71, 'ARANDI');
+  begin
+    perform web_randevu_durum(v_randevu71, 'GELDI');
+    raise exception 'FAIL: GELDI durumu dönüşümsüz verildi (071)';
+  exception when others then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+  end;
+
+  -- (j) kayda dönüştür: AKTIF kayıt (personelin), randevu GELDI + bağlı; ikinci kez dönüşmez; para yok
+  select web_randevu_kayda_donustur(v_randevu71, '35 RLS 071', v_paket) into v_kayit71;
+  begin
+    perform web_randevu_kayda_donustur(v_randevu71, '35 RLS 071', v_paket);
+    raise exception 'FAIL: randevu ikinci kez kayda dönüştü (071)';
+  exception when others then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+  end;
+  perform pg_temp.logout();
+  if not exists (select 1 from kayitlar where id = v_kayit71 and business_id = v_servis and durum = 'AKTIF'
+                 and created_by = u_personel and plaka = '35 RLS 071' and musteri_adi = 'Test Ziyaretçi'
+                 and musteri_tel = '5420007101' and paket_id = v_paket and tutar is null) then
+    raise exception 'FAIL: dönüştürülen kayıt beklenen alanlarla doğmadı (071)';
+  end if;
+  if not exists (select 1 from web_randevular where id = v_randevu71 and durum = 'GELDI' and kayit_id = v_kayit71) then
+    raise exception 'FAIL: randevu GELDI/bağlı olmadı (071)';
+  end if;
+  if exists (select 1 from islemler where kayit_id = v_kayit71)
+     or exists (select 1 from cari_hareketler where kayit_id = v_kayit71) then
+    raise exception 'FAIL: web randevusu/dönüşüm para kaydı doğurdu (071)';
+  end if;
+
+  -- (k) başka işletmenin paketi kullanılamaz; GALERI'ye erişimi olmayan dönüştüremez
+  perform pg_temp.anon();
+  perform web_randevu_olustur(p_anahtar => 'rls-test-anahtar-071', p_ip => '198.51.100.60', p_ad => 'İkinci Ziyaretçi',
+    p_telefon => '05420007501', p_kvkk => true);
+  perform pg_temp.logout();
+  select id into v_randevu71 from web_randevular where telefon = '5420007501';
+  perform pg_temp.login(u_pending);
+  begin
+    perform web_randevu_kayda_donustur(v_randevu71, '35 RLS 072', null);
+    raise exception 'FAIL: bekleyen kullanıcı randevuyu dönüştürdü (071)';
+  exception when others then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+  end;
+  begin
+    perform web_randevu_durum(v_randevu71, 'IPTAL');
+    raise exception 'FAIL: bekleyen kullanıcı randevu durumunu değiştirdi (071)';
+  exception when others then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+  end;
+  perform pg_temp.logout();
+
+  raise notice 'PASS 49: web randevusu — anon yalnızca anahtarlı oluşturma RPC''si, okuma yok; KVKK/telefon doğrulama, bal tuzağı, telefon/IP/genel hız sınırı; personel görür, durum ve kayda dönüştürme RPC''de, para kaydı yok (071)';
 
   raise notice '';
   raise notice '=== ALL TESTS PASSED (rolling back — no test data persists) ===';
