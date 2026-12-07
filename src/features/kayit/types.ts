@@ -50,6 +50,9 @@ export interface Kayit {
   cari_isletme_id?: string | null
   cari?: { id: string; name: string } | null
   vadeli_borc?: { kasa_durumu: 'YOK' | 'BEKLIYOR' | 'YANSIDI' }[]
+  /** 069 dış sistemden aktarılan iş: kaynak (EKSPER…) ve oradaki iş emri no */
+  harici_kaynak?: string | null
+  harici_id?: string | null
   /** Set = a silme isteği is waiting in the Onay queue (013). RPC-only. */
   silme_talebi_by: string | null
   silme_talebi_at: string | null

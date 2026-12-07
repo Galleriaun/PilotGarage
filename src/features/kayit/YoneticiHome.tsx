@@ -6,8 +6,8 @@ import { formatCreatedStamp, formatRelativeDate } from '../../lib/dates'
 import { useKayitlar, usePhotoUrls } from './api'
 import { EmptyState, KayitThumb, SearchAddBar, StatusPill, saatLabel } from './components'
 import { DURUM_META, DURUM_ORDER } from './durum'
-import { GearIcon, SwapIcon } from './icons'
-import { BellButton, TrashHeaderButton } from '../settings/HeaderButtons'
+import { HomeHeader } from './HomeHeader'
+import GaleriHome from './GaleriHome'
 import type { Kayit, KayitDurum } from './types'
 import { WebRandevuKarti } from '../randevu/WebRandevuKarti'
 
@@ -23,7 +23,7 @@ const FILTERS: { key: Filter; label: string }[] = [
 
 /** Geliri henüz onaylanmamış kayıt — kart rozetiyle AYNI kural (tek kaynak,
  *  böylece "Onaylanmadı" rozetli her kart filtrede de görünür). */
-function isOnaylanmamis(k: Kayit): boolean {
+export function isOnaylanmamis(k: Kayit): boolean {
   // 068: vadeli kaydın parası kasaya cari tahsilatıyla girer (kayıt geliri yok)
   if (k.cari_isletme_id) return !vadeliTahsilEdildi(k)
   return !k.gelirler.some((g) => g.durum === 'ONAYLANDI')
@@ -79,9 +79,15 @@ export function KayitCardMeta({ k, showPaket = true }: { k: Kayit; showPaket?: b
   )
 }
 
+/** Arabam.com (GALERI) aylık cari düzeniyle çalışır → kendi ana ekranı. */
 export default function YoneticiHome() {
+  const { activeBusiness } = useBusiness()
+  return activeBusiness?.code === 'GALERI' ? <GaleriHome /> : <ServisHome />
+}
+
+function ServisHome() {
   const navigate = useNavigate()
-  const { activeBusiness, businesses } = useBusiness()
+  const { activeBusiness } = useBusiness()
   const businessId = activeBusiness?.id ?? ''
   const { data: kayitlar = [], isPending, isError } = useKayitlar(businessId)
   const [search, setSearch] = useState('')
@@ -125,31 +131,7 @@ export default function YoneticiHome() {
 
   return (
     <div className="screen-forward">
-      {/* Header — desktop has the top bar instead */}
-      <div className="flex items-center gap-[10px] px-6 pt-[14px] md:hidden">
-        <span className="text-[19px] font-bold text-ink">{activeBusiness?.name ?? ''}</span>
-        {businesses.length > 1 && (
-          <button
-            type="button"
-            onClick={() => void navigate('/isletme-sec')}
-            aria-label="İşletme değiştir"
-            className="pressable flex h-8 w-8 cursor-pointer items-center justify-center rounded-[10px] bg-field"
-          >
-            <SwapIcon size={14} />
-          </button>
-        )}
-        <div className="flex-1" />
-        <TrashHeaderButton />
-        <BellButton />
-        <button
-          type="button"
-          aria-label="Ayarlar"
-          onClick={() => void navigate('/ayarlar')}
-          className="flex h-8 w-8 cursor-pointer items-center justify-center"
-        >
-          <GearIcon />
-        </button>
-      </div>
+      <HomeHeader />
 
       {/* Stats */}
       <div className="flex gap-[10px] px-6 pt-[14px] md:grid md:grid-cols-3">
