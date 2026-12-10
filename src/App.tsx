@@ -23,6 +23,7 @@ const KayitDetay = lazy(() => import('./features/kayit/KayitDetay'))
 const PersonelHome = lazy(() => import('./features/kayit/PersonelHome'))
 const YeniKayit = lazy(() => import('./features/kayit/YeniKayit'))
 const YoneticiHome = lazy(() => import('./features/kayit/YoneticiHome'))
+const Gunsonu = lazy(() => import('./features/kayit/Gunsonu'))
 const Onay = lazy(() => import('./features/finans/Onay'))
 const TumIslemler = lazy(() => import('./features/finans/TumIslemler'))
 const Yonetim = lazy(() => import('./features/finans/Yonetim'))
@@ -76,6 +77,7 @@ export default function App() {
                   <Route path="/randevular" element={<WebRandevular />} />
                   <Route element={<RequireRole roles={['YONETICI', 'MUHASEBE']} />}>
                     <Route path="/yonetici" element={<YoneticiHome />} />
+                    <Route path="/gunsonu" element={<Gunsonu />} />
                     <Route path="/yonetim" element={<Yonetim />} />
                     <Route path="/yonetim/islemler" element={<TumIslemler />} />
                     {/* Yalnızca Yönetici — RPC'ler ve RLS de öyle; Muhasebe
