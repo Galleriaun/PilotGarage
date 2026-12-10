@@ -88,6 +88,8 @@ export interface CariIsletme {
   /** 069 düzenli cari: sonraki ayın ödeme günü (1–28) ve fatura düzeni; kolon yoksa undefined */
   vade_gunu?: number | null
   fatura_periyodu?: 'HAFTALIK' | 'AYLIK' | null
+  /** 072 iş başı ücret (NUMERIC string); kolon yoksa undefined */
+  birim_tutar?: string | null
   hareketler: CariHareket[]
 }
 

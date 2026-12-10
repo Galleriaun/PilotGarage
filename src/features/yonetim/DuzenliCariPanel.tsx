@@ -12,6 +12,7 @@ import {
   useUpdateCariDuzen,
 } from './api'
 import { aylikAlacak, faturaDonemleri, type AlacakDurum, type FaturaDonemi } from './cariTakvim'
+import { tarifeGirdisi, tarifeTutarInput } from './cariTarife'
 import { FormModal, modalFieldLabel, modalInputCls } from './shared'
 import type { CariIsletme } from './types'
 
@@ -42,10 +43,16 @@ export default function DuzenliCariPanel({ isletme }: { isletme: CariIsletme }) 
   const kes = useTopluFaturaKes()
   const iptal = useTopluFaturaIptal()
 
-  const [duzenModal, setDuzenModal] = useState<{ open: boolean; vade: string; periyot: 'HAFTALIK' | 'AYLIK' | null }>({
+  const [duzenModal, setDuzenModal] = useState<{
+    open: boolean
+    vade: string
+    periyot: 'HAFTALIK' | 'AYLIK' | null
+    birim: string
+  }>({
     open: false,
     vade: '',
     periyot: null,
+    birim: '',
   })
   const [duzenError, setDuzenError] = useState('')
   const [kesModal, setKesModal] = useState<{ donem: FaturaDonemi | null; no: string; tarih: string; kdv: KdvOrani }>({
@@ -91,6 +98,7 @@ export default function DuzenliCariPanel({ isletme }: { isletme: CariIsletme }) 
       open: true,
       vade: isletme.vade_gunu != null ? String(isletme.vade_gunu) : '',
       periyot: isletme.fatura_periyodu ?? null,
+      birim: tarifeTutarInput(isletme.birim_tutar) ?? '',
     })
   }
 
@@ -101,8 +109,18 @@ export default function DuzenliCariPanel({ isletme }: { isletme: CariIsletme }) 
       setDuzenError('Ödeme günü 1–28 arası olmalı.')
       return
     }
+    const tarife = tarifeGirdisi(duzenModal.birim)
+    if (!tarife.ok) {
+      setDuzenError(tarife.error)
+      return
+    }
     try {
-      await updateDuzen.mutateAsync({ id: isletme.id, vadeGunu: vade, periyot: duzenModal.periyot })
+      await updateDuzen.mutateAsync({
+        id: isletme.id,
+        vadeGunu: vade,
+        periyot: duzenModal.periyot,
+        birimTutar: isletme.birim_tutar === undefined ? undefined : tarife.numeric,
+      })
       setDuzenModal((m) => ({ ...m, open: false }))
     } catch (e) {
       setDuzenError(rpcErrorText(e, 'Kaydedilemedi.'))
@@ -151,7 +169,7 @@ export default function DuzenliCariPanel({ isletme }: { isletme: CariIsletme }) 
         <div>
           <div className="text-[11px] font-bold tracking-[0.5px] text-faint">ÖDEME DÜZENİ</div>
           <div className="text-[14px] font-semibold text-ink">
-            {duzenVar
+            {duzenVar || isletme.birim_tutar != null
               ? [
                   isletme.fatura_periyodu === 'HAFTALIK'
                     ? 'Haftalık fatura'
@@ -159,6 +177,7 @@ export default function DuzenliCariPanel({ isletme }: { isletme: CariIsletme }) 
                       ? 'Aylık fatura'
                       : null,
                   isletme.vade_gunu != null ? `ödeme sonraki ayın ${isletme.vade_gunu}'si` : null,
+                  isletme.birim_tutar != null ? `iş başı ${formatTL(numericStringToKurus(isletme.birim_tutar))}` : null,
                 ]
                   .filter(Boolean)
                   .join(' · ')
@@ -318,6 +337,22 @@ export default function DuzenliCariPanel({ isletme }: { isletme: CariIsletme }) 
             className={modalInputCls}
           />
         </div>
+        {isletme.birim_tutar !== undefined && (
+          <div>
+            <div className={modalFieldLabel}>İŞ BAŞI ÜCRET (TL) — BOŞ = YOK</div>
+            <input
+              type="text"
+              inputMode="decimal"
+              placeholder="Örn. 2.100"
+              value={duzenModal.birim}
+              onChange={(e) => setDuzenModal((m) => ({ ...m, birim: e.target.value }))}
+              className={modalInputCls}
+            />
+            <p className="mt-[6px] text-xs leading-relaxed text-faint">
+              Yeni kayıtta bu cari seçilince tutar olarak gelir; kayıtta değiştirilebilir.
+            </p>
+          </div>
+        )}
       </FormModal>
 
       <FormModal
