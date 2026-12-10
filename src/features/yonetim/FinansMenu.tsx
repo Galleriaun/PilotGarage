@@ -9,6 +9,7 @@ import { FaturaIcon } from './FaturaIcon'
 import {
   BuildingIcon,
   CalendarBoxIcon,
+  FolderIcon,
   GearSmIcon,
   TagIcon,
   UsersIcon,
@@ -89,6 +90,13 @@ const ITEMS: MenuItem[] = [
     subtitle: 'Kesilmemiş faturalar, aylık KDV',
     iconBg: '#F5F3FF',
     icon: <FaturaIcon />,
+  },
+  {
+    path: '/yonetim/evraklar',
+    title: 'Şirket Evrakları',
+    subtitle: 'PGA, İLME, PLT — vekâlet, imza sirküleri',
+    iconBg: '#F5F3FF',
+    icon: <FolderIcon />,
   },
   {
     path: '/yonetim/mesai',
