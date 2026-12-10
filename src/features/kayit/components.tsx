@@ -12,26 +12,9 @@ import {
   SearchIcon,
 } from './icons'
 
-// ── Saat (30-min slots, 09:00–21:00) ─────────────────────────
-
-export const SAAT_OPTIONS: string[] = Array.from({ length: 25 }, (_, i) => {
-  const mins = 9 * 60 + i * 30
-  const h = Math.floor(mins / 60)
-  const m = mins % 60
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
-})
-
-/**
- * 060: mesai kapanış saati için daha geniş liste (06:00–23:00).
- * ÜST SINIR 23:00 BİLEREK: otomatik kapatma kapanış+5'te çalışır, 23:00 ile
- * bu 23:05 eder ve gün sınırını hiç aşmaz.
- */
-export const KAPANIS_SAAT_OPTIONS: string[] = Array.from({ length: 35 }, (_, i) => {
-  const mins = 6 * 60 + i * 30
-  const h = Math.floor(mins / 60)
-  const m = mins % 60
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
-})
+// ── Saat dilimleri: saatler.ts (07:00–21:00) ─────────────────
+import { SAAT_OPTIONS } from './saatler'
+export { KAPANIS_SAAT_OPTIONS, SAAT_OPTIONS } from './saatler'
 
 // 062: `GECE_BITIS_OPTIONS` kaldırıldı — gece vardiyası bitişi artık işletme
 // ayarı değil, sabit 6 saat (bkz. migration 062).

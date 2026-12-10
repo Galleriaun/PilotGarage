@@ -27,7 +27,7 @@ export interface Kayit {
   ruhsat_no: string
   paket_id: string | null
   tarih: string // YYYY-MM-DD
-  /** "HH:MM:SS" (time column) or null — 30-min slots 09:00–21:00. */
+  /** "HH:MM:SS" (time column) or null — 30-min slots 07:00–21:00. */
   baslangic_saati: string | null
   bitis_saati: string | null
   durum: KayitDurum
