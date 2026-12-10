@@ -597,10 +597,20 @@ export function useUpdateCari() {
 /** 069: carinin ödeme düzeni (vade günü + fatura periyodu). */
 export function useUpdateCariDuzen() {
   return useCariMutation(
-    async (input: { id: string; vadeGunu: number | null; periyot: 'HAFTALIK' | 'AYLIK' | null }) => {
+    async (input: {
+      id: string
+      vadeGunu: number | null
+      periyot: 'HAFTALIK' | 'AYLIK' | null
+      /** 072; undefined = kolona dokunma (migration öncesi) */
+      birimTutar?: string | null
+    }) => {
       const { data, error } = await supabase
         .from('cari_isletmeler')
-        .update({ vade_gunu: input.vadeGunu, fatura_periyodu: input.periyot })
+        .update({
+          vade_gunu: input.vadeGunu,
+          fatura_periyodu: input.periyot,
+          ...(input.birimTutar !== undefined ? { birim_tutar: input.birimTutar } : {}),
+        })
         .eq('id', input.id)
         .select('id')
       if (error) throw error

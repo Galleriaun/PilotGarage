@@ -7,6 +7,8 @@ import { kurusToInput, numericStringToKurus } from '../../lib/money'
 import { canSeeFinance } from '../../lib/rbac'
 import type { OdemeYontemi } from '../../lib/types'
 import { useCreateKayit, usePaketler } from './api'
+import { useCariIsletmeler } from '../yonetim/api'
+import { tarifeTutarInput } from '../yonetim/cariTarife'
 import { MusteriTipiSecici, PaketDropdown, SaatDropdown, VadeliCariSecici } from './components'
 import { DURUM_ORDER, DURUM_META, DURUM_SEGMENT_META } from './durum'
 import { buildFinansAlanlari, gelirBaseKurus, YONTEM_LABELS } from './finans'
@@ -42,6 +44,7 @@ export default function YeniKayit() {
   const businessId = activeBusiness?.id ?? ''
   const { data: paketler = [] } = usePaketler(businessId)
   const createKayit = useCreateKayit()
+  const { data: cariler = [] } = useCariIsletmeler(isFinance ? businessId : '')
 
   const [musteriAdi, setMusteriAdi] = useState('')
   const [musteriTel, setMusteriTel] = useState('') // ulusal kısım "5XXXXXXXXX"
@@ -359,7 +362,16 @@ export default function YeniKayit() {
                   </button>
                 </div>
                 {cariId !== null && (
-                  <VadeliCariSecici businessId={businessId} value={cariId} onChange={setCariId} />
+                  <VadeliCariSecici
+                    businessId={businessId}
+                    value={cariId}
+                    onChange={(id) => {
+                      setCariId(id)
+                      // 072: carinin iş başı ücreti tutara gelir (değiştirilebilir)
+                      const birim = tarifeTutarInput(cariler.find((c) => c.id === id)?.birim_tutar)
+                      if (birim) setTutar(birim)
+                    }}
+                  />
                 )}
               </div>
 
