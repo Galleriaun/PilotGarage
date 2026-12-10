@@ -187,6 +187,14 @@ export default function FaturaKdv() {
                   <span className="font-semibold text-ink">KDV sonrası net</span>
                   <span className="font-bold text-ink">{formatTL(a.kdvSonrasiNet, { decimals: 2 })}</span>
                 </div>
+                {a.aracBasiCiro !== null && a.aracBasiGider !== null && (
+                  <div className="mt-[6px] flex justify-between text-[12.5px] text-muted">
+                    <span>Araç başı (tahsil edilene göre)</span>
+                    <span>
+                      ciro {formatTL(a.aracBasiCiro)} · gider {formatTL(a.aracBasiGider)}
+                    </span>
+                  </div>
+                )}
               </div>
             ))}
           </div>
