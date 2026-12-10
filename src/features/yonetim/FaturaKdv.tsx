@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
+import { useAuth } from '../../app/providers/AuthProvider'
 import { useBusiness } from '../../app/providers/BusinessProvider'
 import { formatDateDots } from '../../lib/dates'
 import { formatTL, numericStringToKurus } from '../../lib/money'
@@ -10,6 +11,8 @@ import { FaturaIcon } from './FaturaIcon'
 import { ScreenHeader } from './shared'
 import { useApprovedIslemler } from '../finans/api'
 import { aylikOzet } from '../finans/aylikOzet'
+import { ExcelIcon } from '../finans/ExcelExportModal'
+import MuhasebeExcelModal from './MuhasebeExcelModal'
 
 type Sekme = 'kesilmemis' | 'kdv' | 'odenecek' | 'ozet'
 
@@ -54,6 +57,8 @@ export default function FaturaKdv() {
   const { activeBusiness } = useBusiness()
   const businessId = activeBusiness?.id ?? ''
   const [sekme, setSekme] = useState<Sekme>('kesilmemis')
+  const [excelAcik, setExcelAcik] = useState(false)
+  const { profile } = useAuth()
 
   const kayitlarQ = useKayitlar(businessId)
   const kdvQ = useKdvAylik(businessId)
@@ -77,6 +82,21 @@ export default function FaturaKdv() {
   return (
     <div className="screen-forward">
       <ScreenHeader title="Fatura & KDV" icon={<FaturaIcon />} iconBg="#F5F3FF" backTo="/yonetim" />
+
+      {/* Muhasebe Excel'i: ayın satış/alış faturaları + kesilmemişler + KDV özeti (muhasebeciye) */}
+      <div className="px-6 pb-3">
+        <button
+          type="button"
+          onClick={() => setExcelAcik(true)}
+          className="pressable flex w-full cursor-pointer items-center gap-3 rounded-[14px] bg-card px-4 py-[12px] text-left"
+        >
+          <ExcelIcon />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-bold text-ink">Muhasebe Excel'i</div>
+            <div className="truncate text-xs text-muted">Ayın faturaları, gider belgeleri ve KDV özeti</div>
+          </div>
+        </button>
+      </div>
 
       <div className="mx-6 mb-4 flex gap-1 rounded-[12px] p-1" style={{ background: 'var(--seg)' }}>
         {(
@@ -287,6 +307,17 @@ export default function FaturaKdv() {
         </div>
       )}
       <div className="h-10" />
+
+      <MuhasebeExcelModal
+        open={excelAcik}
+        kayitlar={kayitlar}
+        islemler={onayliQ.data ?? []}
+        hazirMi={kayitlarQ.isSuccess && onayliQ.isSuccess}
+        hataMi={kayitlarQ.isError || onayliQ.isError}
+        isletmeAdi={activeBusiness?.name ?? ''}
+        olusturan={profile?.full_name ?? ''}
+        onClose={() => setExcelAcik(false)}
+      />
     </div>
   )
 }

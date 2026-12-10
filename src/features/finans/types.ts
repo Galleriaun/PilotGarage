@@ -59,6 +59,10 @@ export interface Islem {
    *  Onay'dan hiç geçmez. kaynak MANUEL olduğu için TEK ayırt edici bu. */
   tekrar_kural_id: string | null
   created_at: string
+  /** Gider belgesi (067) — ISLEM_SELECT `*` ile gelir; 067 öncesi undefined. */
+  belge_turu?: 'FATURA' | 'FIS' | 'BELGESIZ' | null
+  belge_no?: string | null
+  kdv_orani?: number | null
   kategori: { id: string; label: string; tur: IslemTur } | null
   /** NULL = system entry (cron) or deleted account. */
   creator: { full_name: string } | null
