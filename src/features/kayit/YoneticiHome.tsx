@@ -156,6 +156,22 @@ function ServisHome() {
 
       <WebRandevuKarti />
 
+      <div className="px-6 pt-[10px]">
+        <button
+          type="button"
+          onClick={() => void navigate('/gunsonu')}
+          className="pressable flex w-full cursor-pointer items-center gap-3 rounded-[16px] bg-card px-4 py-[14px] text-left"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-bold text-ink">Günsonu</span>
+            <span className="block text-[12px] text-muted">Bugünün araç ve tahsilat özeti, WhatsApp'a gönder</span>
+          </span>
+          <svg width="9" height="16" viewBox="0 0 9 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-faint">
+            <polyline points="1 1 8 8 1 15" />
+          </svg>
+        </button>
+      </div>
+
       {/* Arama + Ekle */}
       <div className="px-6 pt-[18px]">
         <SearchAddBar
