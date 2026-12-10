@@ -1,5 +1,5 @@
 -- ============================================================
--- PilotGarage — 073: Şirket evrakları
+-- PilotGarage — 074: Şirket evrakları
 -- Baran'ın üç şirketinin (PGA, İLME, PLT) resmî evrakları: vekâletname,
 -- imza sirküleri, vergi levhası, ticaret sicil gazetesi… PDF/JPG/PNG.
 --
@@ -7,7 +7,7 @@
 -- süreli imzalı URL ile erişilir. İşletmeden (SERVIS/GALERI) bağımsızdır;
 -- görme/ekleme finans (Yönetici + aktif Muhasebe), silme ve şirket
 -- unvanını değiştirme yalnızca Yönetici. Personel ve bekleyen kullanıcı
--- hiçbir satır görmez. Test: rls_smoke_test.sql PASS 51.
+-- hiçbir satır görmez. Test: rls_smoke_test.sql PASS 52.
 -- ============================================================
 
 create or replace function public.evrak_erisimi()

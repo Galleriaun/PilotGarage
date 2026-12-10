@@ -1,5 +1,5 @@
 /**
- * Şirket evrakları (073) — saf mantık: tür listesi, dosya kontrolü,
+ * Şirket evrakları (074) — saf mantık: tür listesi, dosya kontrolü,
  * depolama yolu, geçerlilik ve ekrandaki gruplama.
  * Tür kodları DB'deki check listesiyle birebir aynı olmalı.
  */
@@ -20,7 +20,7 @@ export function turEtiketi(kod: string): string {
   return EVRAK_TURLERI.find((t) => t.kod === kod)?.etiket ?? 'Diğer'
 }
 
-/** Bucket sınırıyla aynı (073: file_size_limit). */
+/** Bucket sınırıyla aynı (074: file_size_limit). */
 export const EVRAK_MAX_BAYT = 20 * 1024 * 1024
 
 const UZANTI_MIME: Record<string, string> = {

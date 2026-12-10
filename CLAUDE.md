@@ -6,7 +6,7 @@ Guidance for Claude Code in this repo. **Kept short on purpose** (it is read on 
 
 **Tests first, then implementation** (owner rule, 2026-10-01).
 
-- **Database changes:** add the new `PASS N` block to `supabase/tests/rls_smoke_test.sql` **before** the migration, then write the migration to make it pass. Last used: **PASS 51**.
+- **Database changes:** add the new `PASS N` block to `supabase/tests/rls_smoke_test.sql` **before** the migration, then write the migration to make it pass. Last used: **PASS 52**.
 - **Client logic** (money math, selectors, filters, parsers): a Node fixture in `scripts/test-*.mts` that imports the real module (`node --experimental-strip-types scripts/test-x.mts`); watch it fail for the expected reason, then implement. No unit-test runner; CI runs typecheck + build only.
 - **Bug fixes:** first a test that reproduces the bug.
 - **Not testable up front** (pure layout): say so, verify in the browser afterwards (giriş gerektiren ekranlar için scratchpad harness + `dist/assets/*.css`).
@@ -44,8 +44,8 @@ One mobile-first PWA for two businesses: **PilotGarage** (`SERVIS`, oto eksperti
 ## Operations
 
 - **Migrations run live by Claude** (owner gave full authority): built-in browser → Supabase SQL editor (`https://supabase.com/dashboard/project/ypnvhszftxbznhabdksh/sql/new`), load the file from `raw.githubusercontent.com/Galleriaun/PilotGarage/<sha>/…` into `window.monaco.editor.getModels()[0].setValue(...)`, Run, confirm Supabase's "destructive operations" dialog when the file only drops/re-creates objects, then run `rls_smoke_test.sql` (rolls back; "Success" = all PASS) and a read-only verification query. Order: SQL commit → run migration → smoke test → frontend commit/push → `gh run watch` deploy → check `Sürüm` sha in the live Ayarlar chunk.
-- **Applied:** migrations **001–073** live; smoke test passes through PASS 51 (2026-12-10). No migration-history table exists (files are pasted by hand).
+- **Applied:** migrations **001–074** live; smoke test passes through PASS 52 (2026-12-10). No migration-history table exists (files are pasted by hand).
 - **Arabam.com:** single cari `Arabam.com` in GALERI (`1a03044f-c687-401e-bf9b-fba389c40aed`, HAFTALIK fatura, vade 17). All eksper.mobi customers with a corporate `Referans (…)` belong to it; **individual jobs (no Referans, or not paid on açık hesap — e.g. nakit boyama) are NOT imported** (owner 2026-12-07). Jobs are imported from eksper.mobi via `harici_is_emri_aktar`; daily local scheduled task `eksper-gunluk-aktarim` (20:30; push notification on any failure). Imported: 2026-12-02 490 jobs / 1.135.011 TL; 2026-12-07 catch-up 03–07.12 53 jobs / 127.800 TL; 2026-12-10 catch-up 01–02.12 + 08–10.12 86 jobs / 192.020 TL (daily task had written nothing on 08–09.12) — verified.
 - **Web randevusu (071):** the Bornova Otogar site (`~/pilotgarage-site`, separate repo) posts to `web_randevu_olustur` with a server-only key (hash in `web_randevu_anahtar`); anon can call nothing else and read nothing. Randevu never creates money rows.
-- **Şirket evrakları (073):** PGA/İLME/PLT evrakları private bucket `sirket-evraklari` (signed URL only — kimlik/imza içerir); finans görür/ekler, yalnızca Yönetici siler. Kaynak: WhatsApp "234 PGA / 237 İLME / 207 PLT … & Sur SMMM" muhasebe grupları (yalnızca oku, asla yazma); personel bordro/SGK evrakları eklenmez.
+- **Şirket evrakları (074):** PGA/İLME/PLT evrakları private bucket `sirket-evraklari` (signed URL only — kimlik/imza içerir); finans görür/ekler, yalnızca Yönetici siler. Kaynak: WhatsApp "234 PGA / 237 İLME / 207 PLT … & Sur SMMM" muhasebe grupları (yalnızca oku, asla yazma); personel bordro/SGK evrakları eklenmez.
 - **Remaining for the owner:** per-role walkthrough incl. PENDING (SPRINT4_SUMMARY.md); PWA install/offline on real iOS + Android; overnight cron check; §15 sign-off.

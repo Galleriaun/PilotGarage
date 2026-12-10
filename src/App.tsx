@@ -24,6 +24,7 @@ const PersonelHome = lazy(() => import('./features/kayit/PersonelHome'))
 const YeniKayit = lazy(() => import('./features/kayit/YeniKayit'))
 const YoneticiHome = lazy(() => import('./features/kayit/YoneticiHome'))
 const Gunsonu = lazy(() => import('./features/kayit/Gunsonu'))
+const Sikayetler = lazy(() => import('./features/sikayet/Sikayetler'))
 const Onay = lazy(() => import('./features/finans/Onay'))
 const TumIslemler = lazy(() => import('./features/finans/TumIslemler'))
 const Yonetim = lazy(() => import('./features/finans/Yonetim'))
@@ -76,6 +77,7 @@ export default function App() {
                   <Route path="/istekler" element={<Islemler />} />
                   <Route path="/isteklerim" element={<Isteklerim />} />
                   <Route path="/randevular" element={<WebRandevular />} />
+                  <Route path="/sikayetler" element={<Sikayetler />} />
                   <Route element={<RequireRole roles={['YONETICI', 'MUHASEBE']} />}>
                     <Route path="/yonetici" element={<YoneticiHome />} />
                     <Route path="/gunsonu" element={<Gunsonu />} />
@@ -99,7 +101,7 @@ export default function App() {
                     <Route path="/yonetim/isletmeler/:id" element={<IsletmeDetay />} />
                     <Route path="/yonetim/sabit-giderler" element={<SabitGiderler />} />
                     <Route path="/yonetim/cop" element={<Cop />} />
-                    {/* 073: işletmeden bağımsız; RLS finans (Yönetici + Muhasebe) */}
+                    {/* 074: işletmeden bağımsız; RLS finans (Yönetici + Muhasebe) */}
                     <Route path="/yonetim/evraklar" element={<SirketEvraklari />} />
                     <Route path="/yonetim/mesai" element={<MesaiKayitlari />} />
                     <Route path="/yonetim/mesai/:personelId" element={<MesaiPersonelDetay />} />

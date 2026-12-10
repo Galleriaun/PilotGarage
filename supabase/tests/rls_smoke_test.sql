@@ -95,6 +95,7 @@ declare
 
   v_paket    uuid;
   v_kayit    uuid;
+  v_sikayet  uuid; -- 073
   v_kayit2   uuid; -- second kayıt for the silme-with-pending-gelir case
   v_kayit_g  uuid; -- a GALERI kayıt the SERVIS staff must not see
   v_cari     uuid;
@@ -130,7 +131,7 @@ declare
   v_randevu71 uuid; -- 071 web randevusu
   v_kayit71   uuid;
   v_sonuc71   jsonb;
-  v_sirket73  uuid; -- 073 şirket evrakları
+  v_sirket73  uuid; -- 074 şirket evrakları
   v_evrak73   uuid;
   gelir_before numeric;
   gider_before numeric;
@@ -3367,14 +3368,64 @@ begin
 
   raise notice 'PASS 50: cari iş başı ücreti — yazılır/silinir, ≤0 reddedilir, personel değiştiremez (072)';
 
-  -- ── PASS 51: şirket evrakları (073) — yalnızca finans görür/ekler, Yönetici siler, bucket özel ──
+  -- ── PASS 51: şikayet / itiraz kaydı (073) — personel açar, yalnızca finans kapatır, süre 3 gün ──
+  -- (c) bölümü personele GALERI erişimi verdi; kapsam testi için geri al
+  delete from business_members where profile_id = u_personel and business_id = v_galeri;
+  perform pg_temp.login(u_personel);
+  insert into sikayetler (business_id, kayit_id, kanal, konu)
+  values (v_servis, v_kayit, 'TELEFON', 'Dyno testi yapılmadı diyor') returning id into v_sikayet;
+  if (select durum from sikayetler where id = v_sikayet) <> 'ACIK'
+     or (select son_tarih from sikayetler where id = v_sikayet) <> public.istanbul_today() + 3
+     or (select created_by from sikayetler where id = v_sikayet) <> u_personel then
+    raise exception 'FAIL: şikayet varsayılanları yanlış (073)';
+  end if;
+  -- personel kapatamaz (RLS: güncelleme yalnızca finans)
+  update sikayetler set durum = 'COZULDU', cozum = 'x' where id = v_sikayet;
+  if (select durum from sikayetler where id = v_sikayet) <> 'ACIK' then
+    raise exception 'FAIL: personel şikayeti kapatabildi (073)';
+  end if;
+  -- erişemediği işletmeye açamaz
+  begin
+    insert into sikayetler (business_id, kanal, konu) values (v_galeri, 'TELEFON', 'x');
+    raise exception 'FAIL: personel erişemediği işletmeye şikayet açtı (073)';
+  exception when others then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+  end;
+  -- boş konu reddedilir
+  begin
+    insert into sikayetler (business_id, kanal, konu) values (v_servis, 'TELEFON', '   ');
+    raise exception 'FAIL: boş konulu şikayet kabul edildi (073)';
+  exception when check_violation then null;
+  end;
+  perform pg_temp.logout();
+
+  -- muhasebe kapatır; çözüm notu zorunlu, kapanış zamanı damgalanır
+  perform pg_temp.login(u_muhasebe);
+  begin
+    update sikayetler set durum = 'COZULDU' where id = v_sikayet;
+    raise exception 'FAIL: çözüm notu olmadan kapatıldı (073)';
+  exception when check_violation then null;
+  end;
+  update sikayetler set durum = 'COZULDU', cozum = 'Dyno çıktısı müşteriye gönderildi' where id = v_sikayet;
+  if (select cozuldu_at from sikayetler where id = v_sikayet) is null then
+    raise exception 'FAIL: kapanış zamanı damgalanmadı (073)';
+  end if;
+  perform pg_temp.logout();
+
+  -- anon hiçbir şey göremez
+  if has_table_privilege('anon', 'public.sikayetler', 'select') then
+    raise exception 'FAIL: anon şikayetleri okuyabiliyor (073)';
+  end if;
+
+  raise notice 'PASS 51: şikayet kaydı — personel açar, finans kapatır (çözüm notu zorunlu), 3 gün süre, işletme kapsamı, anon yok (073)';
+  -- ── PASS 52: şirket evrakları (074) — yalnızca finans görür/ekler, Yönetici siler, bucket özel ──
   select count(*) into n from sirketler where kod in ('PGA', 'ILME', 'PLT');
   if n <> 3 then
-    raise exception 'FAIL: PGA/ILME/PLT şirketleri yok (073), bulunan %', n;
+    raise exception 'FAIL: PGA/ILME/PLT şirketleri yok (074), bulunan %', n;
   end if;
   select id into v_sirket73 from sirketler where kod = 'PGA';
   if not exists (select 1 from storage.buckets where id = 'sirket-evraklari' and public = false) then
-    raise exception 'FAIL: sirket-evraklari bucket''ı yok ya da herkese açık (073)';
+    raise exception 'FAIL: sirket-evraklari bucket''ı yok ya da herkese açık (074)';
   end if;
 
   -- Yönetici ekler
@@ -3384,37 +3435,37 @@ begin
           'vekalet.pdf', 'application/pdf', 1000)
   returning id into v_evrak73;
   if (select created_by from sirket_evraklari where id = v_evrak73) <> u_yonetici then
-    raise exception 'FAIL: created_by oturum sahibi değil (073)';
+    raise exception 'FAIL: created_by oturum sahibi değil (074)';
   end if;
   -- tür ve yol kısıtları
   begin
     insert into sirket_evraklari (sirket_id, tur, baslik, storage_path, dosya_adi, mime_type, boyut)
     values (v_sirket73, 'UYDURMA', 'x', v_sirket73::text || '/rls-x1.pdf', 'x.pdf', 'application/pdf', 10);
-    raise exception 'FAIL: geçersiz evrak türü kabul edildi (073)';
+    raise exception 'FAIL: geçersiz evrak türü kabul edildi (074)';
   exception when check_violation then null;
   end;
   begin
     insert into sirket_evraklari (sirket_id, tur, baslik, storage_path, dosya_adi, mime_type, boyut)
     values (v_sirket73, 'DIGER', 'x', 'baska-klasor/rls-x2.pdf', 'x.pdf', 'application/pdf', 10);
-    raise exception 'FAIL: şirket klasörü dışındaki yol kabul edildi (073)';
+    raise exception 'FAIL: şirket klasörü dışındaki yol kabul edildi (074)';
   exception when check_violation then null;
   end;
   begin
     insert into sirket_evraklari (sirket_id, tur, baslik, storage_path, dosya_adi, mime_type, boyut)
     values (v_sirket73, 'DIGER', 'x', v_sirket73::text || '/rls-x3.exe', 'x.exe', 'application/x-msdownload', 10);
-    raise exception 'FAIL: PDF/JPG/PNG dışı dosya türü kabul edildi (073)';
+    raise exception 'FAIL: PDF/JPG/PNG dışı dosya türü kabul edildi (074)';
   exception when check_violation then null;
   end;
   update sirketler set unvan = 'PGA RLS Test Unvan' where id = v_sirket73;
   if (select unvan from sirketler where id = v_sirket73) <> 'PGA RLS Test Unvan' then
-    raise exception 'FAIL: Yönetici şirket unvanını değiştiremedi (073)';
+    raise exception 'FAIL: Yönetici şirket unvanını değiştiremedi (074)';
   end if;
   perform pg_temp.logout();
 
   -- Muhasebe (işletmeden bağımsız) görür ve ekler, silemez, unvan değiştiremez
   perform pg_temp.login(u_muhasebe);
   if (select count(*) from sirketler) < 3 or not exists (select 1 from sirket_evraklari where id = v_evrak73) then
-    raise exception 'FAIL: Muhasebe şirket evraklarını göremedi (073)';
+    raise exception 'FAIL: Muhasebe şirket evraklarını göremedi (074)';
   end if;
   insert into sirket_evraklari (sirket_id, tur, baslik, storage_path, dosya_adi, mime_type, boyut)
   values (v_sirket73, 'VERGI_LEVHASI', 'RLS Test Levha', v_sirket73::text || '/rls-test-073b.pdf',
@@ -3423,27 +3474,27 @@ begin
   update sirketler set unvan = 'Muhasebe Değiştirdi' where id = v_sirket73;
   perform pg_temp.logout();
   if not exists (select 1 from sirket_evraklari where id = v_evrak73) then
-    raise exception 'FAIL: Muhasebe evrak silebildi (073)';
+    raise exception 'FAIL: Muhasebe evrak silebildi (074)';
   end if;
   if (select unvan from sirketler where id = v_sirket73) <> 'PGA RLS Test Unvan' then
-    raise exception 'FAIL: Muhasebe şirket unvanını değiştirebildi (073)';
+    raise exception 'FAIL: Muhasebe şirket unvanını değiştirebildi (074)';
   end if;
 
   -- Personel ve bekleyen kullanıcı hiçbir şey görmez, ekleyemez
   perform pg_temp.login(u_personel);
   if exists (select 1 from sirketler) or exists (select 1 from sirket_evraklari) then
-    raise exception 'FAIL: Personel şirket/evrak görebildi (073)';
+    raise exception 'FAIL: Personel şirket/evrak görebildi (074)';
   end if;
   begin
     insert into sirket_evraklari (sirket_id, tur, baslik, storage_path, dosya_adi, mime_type, boyut)
     values (v_sirket73, 'DIGER', 'x', v_sirket73::text || '/rls-x4.pdf', 'x.pdf', 'application/pdf', 10);
-    raise exception 'FAIL: Personel evrak ekleyebildi (073)';
+    raise exception 'FAIL: Personel evrak ekleyebildi (074)';
   exception when insufficient_privilege then null;
   end;
   perform pg_temp.logout();
   perform pg_temp.login(u_pending);
   if exists (select 1 from sirketler) or exists (select 1 from sirket_evraklari) then
-    raise exception 'FAIL: bekleyen kullanıcı şirket/evrak görebildi (073)';
+    raise exception 'FAIL: bekleyen kullanıcı şirket/evrak görebildi (074)';
   end if;
   perform pg_temp.logout();
 
@@ -3451,27 +3502,27 @@ begin
   insert into storage.objects (bucket_id, name) values ('sirket-evraklari', v_sirket73::text || '/rls-test-073.pdf');
   perform pg_temp.login(u_personel);
   if exists (select 1 from storage.objects where bucket_id = 'sirket-evraklari') then
-    raise exception 'FAIL: Personel evrak dosyasını görebildi (073)';
+    raise exception 'FAIL: Personel evrak dosyasını görebildi (074)';
   end if;
   begin
     insert into storage.objects (bucket_id, name) values ('sirket-evraklari', v_sirket73::text || '/rls-x5.pdf');
-    raise exception 'FAIL: Personel evrak dosyası yükleyebildi (073)';
+    raise exception 'FAIL: Personel evrak dosyası yükleyebildi (074)';
   exception when insufficient_privilege then null;
   end;
   perform pg_temp.logout();
   perform pg_temp.anon();
   if exists (select 1 from storage.objects where bucket_id = 'sirket-evraklari') then
-    raise exception 'FAIL: anonim kullanıcı evrak dosyasını görebildi (073)';
+    raise exception 'FAIL: anonim kullanıcı evrak dosyasını görebildi (074)';
   end if;
   perform pg_temp.logout();
   perform pg_temp.login(u_muhasebe);
   if not exists (select 1 from storage.objects where bucket_id = 'sirket-evraklari'
                  and name = v_sirket73::text || '/rls-test-073.pdf') then
-    raise exception 'FAIL: Muhasebe evrak dosyasını göremedi (073)';
+    raise exception 'FAIL: Muhasebe evrak dosyasını göremedi (074)';
   end if;
   begin
     insert into storage.objects (bucket_id, name) values ('sirket-evraklari', 'olmayan-sirket/rls-x6.pdf');
-    raise exception 'FAIL: şirket klasörü dışına dosya yüklenebildi (073)';
+    raise exception 'FAIL: şirket klasörü dışına dosya yüklenebildi (074)';
   exception when insufficient_privilege then null;
   end;
   perform pg_temp.logout();
@@ -3481,10 +3532,10 @@ begin
   delete from sirket_evraklari where id = v_evrak73;
   perform pg_temp.logout();
   if exists (select 1 from sirket_evraklari where id = v_evrak73) then
-    raise exception 'FAIL: Yönetici evrak silemedi (073)';
+    raise exception 'FAIL: Yönetici evrak silemedi (074)';
   end if;
 
-  raise notice 'PASS 51: şirket evrakları — PGA/ILME/PLT, finans görür/ekler, yalnızca Yönetici siler ve unvan değiştirir, personel/bekleyen/anon hiçbir şey görmez, tür/yol/dosya türü kısıtlı, bucket özel (073)';
+  raise notice 'PASS 52: şirket evrakları — PGA/ILME/PLT, finans görür/ekler, yalnızca Yönetici siler ve unvan değiştirir, personel/bekleyen/anon hiçbir şey görmez, tür/yol/dosya türü kısıtlı, bucket özel (074)';
 
   raise notice '';
   raise notice '=== ALL TESTS PASSED (rolling back — no test data persists) ===';

@@ -7,6 +7,7 @@ import { SwapIcon } from './icons'
 import { KayitCardMeta } from './YoneticiHome'
 import { BellButton, ProfileButton } from '../settings/HeaderButtons'
 import { WebRandevuKarti } from '../randevu/WebRandevuKarti'
+import { SikayetKarti } from '../sikayet/SikayetKarti'
 import type { KayitDurum } from './types'
 
 type Filter = 'ALL' | KayitDurum
@@ -87,6 +88,7 @@ export default function PersonelHome() {
       </div>
 
       <WebRandevuKarti />
+      <SikayetKarti />
 
       <div className="px-6 pt-[14px]">
         <SearchAddBar
