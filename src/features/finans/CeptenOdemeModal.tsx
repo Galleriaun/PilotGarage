@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import { formatTL, parseTLToKurus } from '../../lib/money'
+import { parseTLToKurus } from '../../lib/money'
 import { rpcErrorText } from '../../lib/errors'
 import { useMembers } from '../yonetim/api'
 import { ChevronDownIcon } from '../kayit/icons'
@@ -15,19 +15,16 @@ const inputCls =
  * tutarda NAKİT GELİR yazılır — kova geri yükselir — ve tutar o yöneticiye
  * "verilecek" olarak Personel Detay'da görünür.
  *
- * Nakit satırı tutar yazıldıkça CANLI yükselir (yeşil ↑ çipi), böylece sonuç
- * gönderilmeden önce görünür. Yalnızca Yönetici (RPC de öyle).
+ * Yalnızca Yönetici (RPC de öyle). Nakit kova önizlemesi 2026-12-10'da
+ * kaldırıldı: ekranda yöntem kırılımı gösterilmiyor (Yonetim.tsx).
  */
 export default function CeptenOdemeModal({
   open,
   businessId,
-  nakitKurus,
   onClose,
 }: {
   open: boolean
   businessId: string
-  /** mevcut NAKİT kova bakiyesi (tüm zamanlar) */
-  nakitKurus: number
   onClose: () => void
 }) {
   const cepten = useCeptenOdeme()
@@ -46,7 +43,6 @@ export default function CeptenOdemeModal({
 
   const kurus = parseTLToKurus(amount)
   const eklenen = kurus !== null && kurus > 0 ? kurus : 0
-  const yeniNakit = nakitKurus + eklenen
   const gecerli = eklenen > 0 && yoneticiId !== ''
 
   function close() {
@@ -98,20 +94,6 @@ export default function CeptenOdemeModal({
             <Dialog.Description className="mb-4 mt-[2px] text-center text-[12.5px] leading-relaxed text-muted">
               Yönetici nakit gider ödemesi
             </Dialog.Description>
-
-            {/* Nakit kovası — girilen tutar kadar CANLI yükselir */}
-            <div className="mb-5 flex items-center gap-[10px] rounded-[14px] bg-card px-4 py-[13px]">
-              <span className="h-[9px] w-[9px] shrink-0 rounded-full bg-[#15803D]" />
-              <span className="text-[13px] font-semibold text-soft">Nakit</span>
-              <span className="ml-auto truncate text-[15px] font-bold text-ink">
-                {formatTL(yeniNakit)}
-              </span>
-              {eklenen > 0 && (
-                <span className="shrink-0 rounded-[7px] bg-[#F0FDF4] px-[7px] py-[3px] text-[11.5px] font-bold text-[#15803D]">
-                  ↑{formatTL(eklenen)}
-                </span>
-              )}
-            </div>
 
             {/* Yönetici seçimi */}
             <div className="mb-4">

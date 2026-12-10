@@ -12,7 +12,6 @@ import { ChevronRightSm } from '../yonetim/MemberRow'
 import AddTxModal from './AddTxModal'
 import CeptenOdemeModal from './CeptenOdemeModal'
 import ExcelExportModal, { ExcelIcon } from './ExcelExportModal'
-import TransferModal from './TransferModal'
 import TxCard from './TxCard'
 import {
   useApprovedIslemler,
@@ -32,7 +31,6 @@ import {
   periodRange,
   prevPeriodRange,
   sumKurus,
-  type DateRange,
   type PeriodKey,
 } from './selectors'
 import type { IslemTur } from './types'
@@ -123,7 +121,6 @@ export default function Yonetim() {
   const [period, setPeriod] = useState<PeriodKey>('TUMU')
   const [widgetIndex, setWidgetIndex] = useState(0)
   const [addTx, setAddTx] = useState<IslemTur | null>(null)
-  const [transferOpen, setTransferOpen] = useState(false)
   const [ceptenOpen, setCeptenOpen] = useState(false)
   const [excelOpen, setExcelOpen] = useState(false)
   // Excel İndir kategori süzgeci (yalnızca aktif kategoriler)
@@ -146,23 +143,10 @@ export default function Yonetim() {
     : null
   const delta = prevNet !== null ? bakiye - prevNet : null
 
-  // Nakit / Kredi Kartı split of the same period (net; yöntemsiz işlemler
-  // — cari, maaş/avans — are outside both buckets by design).
-  // transferDahil: aktarım ciroya girmez ama kovalar arasında para GERÇEKTEN
-  // taşınır — bu satırlar kova matematiğine dâhil edilmeli (041)
-  function yontemNet(y: 'NAKIT' | 'KREDI_KARTI' | 'HAVALE', r: DateRange | null = range) {
-    const rows = islemler.filter((i) => i.odeme_yontemi === y)
-    const opts = { transferDahil: true }
-    return sumKurus(rows, 'GELIR', r, opts) - sumKurus(rows, 'GIDER', r, opts)
-  }
-  const nakitNet = yontemNet('NAKIT')
-  const kkNet = yontemNet('KREDI_KARTI')
-  const havaleNet = yontemNet('HAVALE')
-  // Aktarım ekranı hesabın GERÇEK bakiyesini göstermeli: dönem filtresi
-  // "Bugün" iken bile tüm zamanların kova bakiyesi kullanılır (041)
-  const nakitTumu = yontemNet('NAKIT', null)
-  const kkTumu = yontemNet('KREDI_KARTI', null)
-
+  // Owner 2026-12-10: Nakit / Kredi Kartı / Havale kova dökümü ve hesaba
+  // aktarım ekrandan kaldırıldı — ekip paranın o an nerede olduğunu düzenli
+  // girecek bir düzen yürütmüyor; tek doğru rakam Toplam Bakiye. Yöntem
+  // işlemlerde kalır (KK komisyonu, Excel, süzgeçler); yalnızca görünüm.
   // Owner 2026-12-01: Muhasebe toplam bakiyeyi GÖRMEZ (kart rakamı, değişim
   // çipi, kova satırı ve aktarım). Yalnızca görünüm — 063 gibi: işlemleri
   // okuyabildiği için Gelir − Gider'den hesaplanabilir; DB engeli işini bozardı.
@@ -217,6 +201,27 @@ export default function Yonetim() {
         </p>
       ) : (
         <>
+          {/* Dönem filtreleri */}
+          <div className="flex gap-2 px-6 pt-[14px] md:justify-start md:pt-[18px]">
+            {PERIODS.map((p) => {
+              const selected = period === p
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPeriod(p)}
+                  className="flex-1 cursor-pointer rounded-[12px] py-[9px] text-center text-[13px] font-semibold md:flex-none md:px-8"
+                  style={{
+                    background: selected ? 'var(--seg-on)' : 'var(--seg)',
+                    color: selected ? 'var(--seg-fg-on)' : 'var(--seg-fg)',
+                  }}
+                >
+                  {PERIOD_LABELS[p]}
+                </button>
+              )
+            })}
+          </div>
+
           {/* Toplam bakiye + Gelir/Gider — desktop: side by side */}
           <div className="md:grid md:grid-cols-3 md:items-stretch md:gap-4 md:px-6 md:pt-[18px]">
           <div className="mx-6 mt-[18px] rounded-[24px] bg-[linear-gradient(150deg,#1C1C1E,#0A0A0A)] px-[22px] py-6 shadow-[0_12px_28px_rgba(0,0,0,0.18)] md:col-span-2 md:mx-0 md:mt-0">
@@ -266,56 +271,11 @@ export default function Yonetim() {
             >
               {bakiyeLabel}
             </div>
-            <div className="mt-1 flex items-center justify-between gap-3">
+            <div className="mt-1">
               <span className="text-xs font-medium text-white/40">
                 {bakiyeGizli ? 'Bakiye yalnızca Yöneticiye görünür' : PERIOD_SUBTITLES[period]}
               </span>
-              {/* Hesaba Para Aktarımı (041): Nakit → Kredi Kartı — bakiye
-                  gösterdiği için Muhasebe'de gizli */}
-              {!bakiyeGizli && (
-              <button
-                type="button"
-                onClick={() => setTransferOpen(true)}
-                aria-label="Hesaba para aktar"
-                className="pressable flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[12px] bg-white/10"
-              >
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="22" y1="2" x2="11" y2="13" />
-                  <polygon points="22 2 15 22 11 13 2 9 22 2" />
-                </svg>
-              </button>
-              )}
             </div>
-            {/* Yöntem kovaları: mobilde sarmalar (tam sayılar görünsün diye) —
-                Nakit + Kredi K. bir satır, Havale alta; masaüstünde tek satır */}
-            {!bakiyeGizli && (
-            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/10 pt-3">
-              <div className="flex shrink-0 items-center gap-[6px]">
-                <span className="h-[6px] w-[6px] shrink-0 rounded-full bg-[#4ADE80]" />
-                <span className="text-[11px] font-semibold text-white/50">Nakit</span>
-                <span className="whitespace-nowrap text-xs font-bold text-white">
-                  {formatTL(nakitNet)}
-                </span>
-              </div>
-              <div className="flex shrink-0 items-center gap-[6px]">
-                <span className="h-[6px] w-[6px] shrink-0 rounded-full bg-[#60A5FA]" />
-                <span className="whitespace-nowrap text-[11px] font-semibold text-white/50">
-                  <span className="md:hidden">Kredi K.</span>
-                  <span className="hidden md:inline">Kredi Kartı</span>
-                </span>
-                <span className="whitespace-nowrap text-xs font-bold text-white">
-                  {formatTL(kkNet)}
-                </span>
-              </div>
-              <div className="flex shrink-0 items-center gap-[6px]">
-                <span className="h-[6px] w-[6px] shrink-0 rounded-full bg-[#C4B5FD]" />
-                <span className="text-[11px] font-semibold text-white/50">Havale</span>
-                <span className="whitespace-nowrap text-xs font-bold text-white">
-                  {formatTL(havaleNet)}
-                </span>
-              </div>
-            </div>
-            )}
           </div>
 
           {/* Gelir / Gider */}
@@ -374,27 +334,6 @@ export default function Yonetim() {
               )
             })}
           </div>
-          </div>
-
-          {/* Dönem filtreleri */}
-          <div className="flex gap-2 px-6 pt-[14px] md:justify-center md:pt-8">
-            {PERIODS.map((p) => {
-              const selected = period === p
-              return (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setPeriod(p)}
-                  className="flex-1 cursor-pointer rounded-[12px] py-[9px] text-center text-[13px] font-semibold md:flex-none md:px-8"
-                  style={{
-                    background: selected ? 'var(--seg-on)' : 'var(--seg)',
-                    color: selected ? 'var(--seg-fg-on)' : 'var(--seg-fg)',
-                  }}
-                >
-                  {PERIOD_LABELS[p]}
-                </button>
-              )
-            })}
           </div>
 
           {/* Son işlemler */}
@@ -539,22 +478,10 @@ export default function Yonetim() {
         onClose={() => setAddTx(null)}
       />
 
-      {/* Bakiyeler dönem filtresinden BAĞIMSIZ olmalı: aktarım tüm zamanların
-          kova bakiyesini taşır, "Bugün" penceresini değil (041) */}
-      <TransferModal
-        open={transferOpen}
-        businessId={businessId}
-        nakitKurus={nakitTumu}
-        kkKurus={kkTumu}
-        onClose={() => setTransferOpen(false)}
-      />
-
-      {/* Cepten Ödeme (052): nakit kovası CANLI yükselir — bakiye gibi dönem
-          filtresinden bağımsız, tüm zamanların nakit bakiyesi kullanılır */}
+      {/* Cepten Ödeme (052): yöneticinin cebinden ödediği gider */}
       <CeptenOdemeModal
         open={ceptenOpen}
         businessId={businessId}
-        nakitKurus={nakitTumu}
         onClose={() => setCeptenOpen(false)}
       />
 
