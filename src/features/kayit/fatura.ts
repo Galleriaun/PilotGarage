@@ -69,7 +69,13 @@ export function faturaDogrula(
 }
 
 /**
- * Faturası kesilmemiş tamamlanmış kayıtlar, en uzun bekleyen önce.
+ * Fatura başlangıç tarihi (owner 2026-12-10): bu tarih DÂHİL sonrasındaki işlere
+ * fatura kesilir; öncesindeki işler faturalanmaz, "kesilmemiş" listelerine girmez.
+ */
+export const FATURA_BASLANGIC = '2026-10-05'
+
+/**
+ * Faturası kesilmemiş tamamlanmış kayıtlar (FATURA_BASLANGIC dâhil sonrası), en uzun bekleyen önce.
  * `fatura_kesildi === false` bilerek: kolon yoksa (066 çalışmadan önce)
  * undefined gelir ve hiçbir kayıt "kesilmemiş" sayılmaz.
  */
@@ -77,7 +83,7 @@ export function faturaKesilmemisler<
   T extends { durum: string; fatura_kesildi?: boolean; tarih: string; created_at: string },
 >(kayitlar: T[]): T[] {
   return kayitlar
-    .filter((k) => k.durum === 'TAMAMLANDI' && k.fatura_kesildi === false)
+    .filter((k) => k.durum === 'TAMAMLANDI' && k.fatura_kesildi === false && k.tarih >= FATURA_BASLANGIC)
     .sort((a, b) => a.tarih.localeCompare(b.tarih) || a.created_at.localeCompare(b.created_at))
 }
 

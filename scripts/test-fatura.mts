@@ -6,6 +6,7 @@ import {
   ayEtiketi,
   aylikKdvOzeti,
   faturaDogrula,
+  FATURA_BASLANGIC,
   faturaKesilmemisler,
   giderBelgeAlanlari,
   kdvKurus,
@@ -54,6 +55,14 @@ const kayitlar: K[] = [
   { id: '5', durum: 'TAMAMLANDI', tarih: '2026-11-06', created_at: '2026-11-06T10:00:00Z' },
 ]
 t(() => assert.deepEqual(faturaKesilmemisler(kayitlar).map((k) => k.id), ['1', '4'])) // en eski önce (en uzun bekleyen)
+
+// ── fatura başlangıcı (owner 2026-12-10): 05.10.2026 dâhil sonrası faturalanır, öncesi "kesilmemiş" sayılmaz ──
+t(() => assert.equal(FATURA_BASLANGIC, '2026-10-05'))
+t(() => assert.deepEqual(faturaKesilmemisler([
+  { id: 'a', durum: 'TAMAMLANDI', fatura_kesildi: false, tarih: '2026-10-04', created_at: '2026-10-04T10:00:00Z' },
+  { id: 'b', durum: 'TAMAMLANDI', fatura_kesildi: false, tarih: '2026-10-05', created_at: '2026-10-05T10:00:00Z' },
+  { id: 'c', durum: 'TAMAMLANDI', fatura_kesildi: false, tarih: '2026-09-30', created_at: '2026-09-30T10:00:00Z' },
+]).map((k) => k.id), ['b']))
 
 // ── aylık özet: v_kdv_aylik satırları → ay grupları (yeni ay önce), kuruş toplamları ──
 const ozet = aylikKdvOzeti([

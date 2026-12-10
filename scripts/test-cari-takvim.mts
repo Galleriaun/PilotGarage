@@ -57,3 +57,13 @@ t(() => assert.equal(aylikAlacak([...hareketler], null, '2026-12-18')[1].durum, 
 // vade günü: tahsilat onayda ise gecikmiş sayılmaz
 t(() => assert.equal(aylikAlacak([{ tarih: '2026-11-03', tur: 'GELIR', kurus: 100, kasa_durumu: 'BEKLIYOR' }], 17, '2026-12-20')[0].durum, 'ONAYDA'))
 console.log(`cari-takvim: ALL TESTS PASSED (${n})`)
+
+// ── fatura başlangıcı (owner 2026-12-10): 05.10.2026 öncesi işler fatura dönemi oluşturmaz ──
+{
+  const d = faturaDonemleri([
+    { tarih: '2026-10-04', durum: 'TAMAMLANDI', fatura_kesildi: false, kurus: 100 },
+    { tarih: '2026-10-05', durum: 'TAMAMLANDI', fatura_kesildi: false, kurus: 200 },
+  ], '2026-12-10')
+  assert.deepEqual(d.map((x) => [x.bas, x.adet, x.tutar]), [['2026-10-05', 1, 200]])
+  console.log('fatura başlangıcı: ok')
+}

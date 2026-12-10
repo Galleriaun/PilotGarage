@@ -1,6 +1,7 @@
 // Düzenli cari takibi (069) — Arabam.com gibi haftalık faturalanıp aylık ödeyen
 // cariler için saf kurallar. Para integer kuruş. Test: scripts/test-cari-takvim.mts
 
+import { FATURA_BASLANGIC } from '../kayit/fatura.ts'
 /** ISO tarihin haftasının Pazartesi'si (tr: hafta Pazartesi başlar). UTC matematiği. */
 export function haftaBaslangici(iso: string): string {
   const d = new Date(`${iso}T00:00:00Z`)
@@ -24,7 +25,7 @@ export interface FaturaDonemi {
   tamamlandi: boolean
 }
 
-/** Tamamlanmış, faturası kesilmemiş, tutarı olan işleri Pzt–Paz haftalarına toplar (eskiden yeniye). */
+/** Tamamlanmış, faturası kesilmemiş, tutarı olan (FATURA_BASLANGIC dâhil sonrası) işleri Pzt–Paz haftalarına toplar (eskiden yeniye). */
 export function faturaDonemleri(
   kayitlar: { tarih: string; durum: string; fatura_kesildi?: boolean; kurus: number | null }[],
   bugunISO: string,
@@ -32,6 +33,7 @@ export function faturaDonemleri(
   const m = new Map<string, FaturaDonemi>()
   for (const k of kayitlar) {
     if (k.durum !== 'TAMAMLANDI' || k.fatura_kesildi !== false || k.kurus === null) continue
+    if (k.tarih < FATURA_BASLANGIC) continue // owner 2026-12-10: öncesi faturalanmaz
     const bas = haftaBaslangici(k.tarih)
     let d = m.get(bas)
     if (!d) {
