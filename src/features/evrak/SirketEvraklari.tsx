@@ -69,6 +69,9 @@ export default function SirketEvraklari() {
     if (!form.dosya) return setHata('Dosya seçin.')
     const k = dosyaKontrol(form.dosya)
     if (!k.ok) return setHata(k.hata)
+    if (form.bitis && form.belgeTarihi && form.bitis < form.belgeTarihi) {
+      return setHata('Geçerlilik bitişi belge tarihinden önce olamaz.')
+    }
     const baslik = form.baslik.trim() || EVRAK_TURLERI.find((t) => t.kod === form.tur)!.etiket
     try {
       await ekle.mutateAsync({

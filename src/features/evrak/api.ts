@@ -64,6 +64,24 @@ export function useSirketEvraklari(sirketId: string) {
  * üretilir ki dokunuş doğrudan <a href> açsın: iOS, await sonrası
  * window.open'ı engeller.
  */
+/** Belge takibi (075): tüm şirketlerin bitiş tarihli evrakları (birkaç düzine). */
+export function useBitisliEvraklar() {
+  return useQuery({
+    queryKey: ['sirket-evraklari', 'bitisli'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('sirket_evraklari')
+        .select('id, sirket_id, tur, baslik, belge_tarihi, gecerlilik_bitis, created_at, sirket:sirketler(kisa_ad)')
+        .not('gecerlilik_bitis', 'is', null)
+      if (error) throw error
+      return data as unknown as (Pick<SirketEvrak, 'id' | 'sirket_id' | 'tur' | 'baslik' | 'belge_tarihi' | 'gecerlilik_bitis' | 'created_at'> & {
+        sirket: { kisa_ad: string } | null
+      })[]
+    },
+    staleTime: 10 * 60_000,
+  })
+}
+
 export function useEvrakUrls(paths: string[]) {
   return useQuery({
     queryKey: ['evrak-urls', ...paths],
@@ -119,8 +137,8 @@ export function useEvrakEkle() {
       // Muhasebe dosya silemediği için temizlik denemesi yapılmaz.
       if (error) throw error
     },
-    onSuccess: (_d, v) =>
-      void queryClient.invalidateQueries({ queryKey: ['sirket-evraklari', v.sirketId] }),
+    onSuccess: () =>
+      void queryClient.invalidateQueries({ queryKey: ['sirket-evraklari'] }),
   })
 }
 
@@ -134,7 +152,7 @@ export function useEvrakSil() {
       if (!data || data.length === 0) throw new Error('Evrakı yalnızca Yönetici silebilir.')
       await supabase.storage.from(BUCKET).remove([e.storage_path])
     },
-    onSuccess: (_d, v) =>
-      void queryClient.invalidateQueries({ queryKey: ['sirket-evraklari', v.sirket_id] }),
+    onSuccess: () =>
+      void queryClient.invalidateQueries({ queryKey: ['sirket-evraklari'] }),
   })
 }
