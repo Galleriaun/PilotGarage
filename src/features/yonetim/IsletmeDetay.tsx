@@ -5,7 +5,7 @@ import ConfirmDialog from '../../components/ui/ConfirmDialog'
 import { YontemSecici } from '../../components/ui/YontemSecici'
 import type { OdemeYontemi } from '../../lib/types'
 import { formatTL, numericStringToKurus, parseTLToKurus } from '../../lib/money'
-import { formatRelativeDate } from '../../lib/dates'
+import { formatRelativeDate, istanbulTodayISO } from '../../lib/dates'
 import { BackChevron } from '../auth/EyeIcon'
 import { CalendarIcon, PhoneIcon } from '../kayit/icons'
 import { formatTelDisplay, isTelGenelComplete, normalizeTelGenel, telHref } from '../kayit/telefon'
@@ -20,6 +20,7 @@ import {
 } from './api'
 import type { CariHareket } from './types'
 import DuzenliCariPanel from './DuzenliCariPanel'
+import { acikBorclar, ekstreMetni } from './cariEkstre'
 import { bakiyeTag, cariBakiyeKurus } from './Isletmeler'
 import {
   Avatar,
@@ -155,6 +156,8 @@ export default function IsletmeDetay() {
   }
 
   const bakiye = cariBakiyeKurus(isletme)
+  const bugunIso = istanbulTodayISO()
+  const acik = acikBorclar(isletme.hareketler, bugunIso)
   const tag = bakiyeTag(bakiye)
   // Toplam borç = tüm borç hareketleri; toplam tahsilat = ödeme toplanan
   // her hareket (kasa_durumu ≠ YOK). Bakiye = borç − tahsilat.
@@ -369,6 +372,22 @@ export default function IsletmeDetay() {
           >
             {formatTL(Math.abs(bakiye))}
           </div>
+          {acik.adet > 0 && (
+            <div className="mt-[6px] flex items-center justify-between gap-3">
+              <span className="text-[12.5px]" style={{ color: acik.gun > 30 ? 'var(--danger-on-soft, #B42318)' : undefined }}>
+                {acik.adet} açık borç · en eskisi {acik.gun} gün
+              </span>
+              <a
+                href={`https://wa.me/${isTelGenelComplete(isletme.telefon) ? `90${isletme.telefon}` : ''}?text=${encodeURIComponent(ekstreMetni(isletme.name, isletme.hareketler, bugunIso))}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="pressable shrink-0 rounded-full px-[12px] py-[6px] text-[12.5px] font-semibold text-white"
+                style={{ background: '#25D366' }}
+              >
+                Ekstre gönder
+              </a>
+            </div>
+          )}
           <div className="my-4 h-px bg-divider" />
           <div className="flex gap-4">
             <div className="min-w-0 flex-1">

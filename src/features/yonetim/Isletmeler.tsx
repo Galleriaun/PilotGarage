@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useBusiness } from '../../app/providers/BusinessProvider'
+import { istanbulTodayISO } from '../../lib/dates'
 import { formatTL, numericStringToKurus } from '../../lib/money'
 import { isTelGenelComplete, normalizeTelGenel } from '../kayit/telefon'
 import { useCariIsletmeler, useCreateCari } from './api'
@@ -13,6 +14,7 @@ import {
   modalFieldLabel,
   modalInputCls,
 } from './shared'
+import { acikBorclar } from './cariEkstre'
 
 /**
  * Toplanmamış alacak (032 borç/ödeme modeli): Σ borç (GELIR) − Σ toplanan
@@ -126,8 +128,10 @@ export default function Isletmeler() {
       ) : (
         <div className="flex flex-col gap-[10px] px-6">
           {isletmeler.map((ci) => {
+            const bugun = istanbulTodayISO()
             const bakiye = cariBakiyeKurus(ci)
             const tag = bakiyeTag(bakiye)
+            const acik = acikBorclar(ci.hareketler, bugun)
             return (
               <button
                 key={ci.id}
@@ -144,7 +148,13 @@ export default function Isletmeler() {
                   <div className="text-sm font-bold" style={{ color: tag.color }}>
                     {formatTL(Math.abs(bakiye))}
                   </div>
-                  <div className="mt-[2px] text-[11.5px] text-muted">{tag.label}</div>
+                  <div className="mt-[2px] text-[11.5px] text-muted">
+                    {acik.gun > 30 ? (
+                      <span style={{ color: 'var(--danger-on-soft, #B42318)' }}>{acik.gun} gündür açık</span>
+                    ) : (
+                      tag.label
+                    )}
+                  </div>
                 </div>
                 <ChevronRightSm />
               </button>
