@@ -37,18 +37,26 @@ const r = aylikOzet([...islemler], kayitlar, odenecek)
 t(() => assert.deepEqual(r.map((a) => a.ay), ['2026-11-01', '2026-10-01', '2026-09-01', '2026-08-01']))
 t(() => assert.deepEqual(r[0], {
   ay: '2026-11-01', aracSayisi: 2, ciro: 170000, gider: 40000, net: 130000,
-  odenecekKdv: 15000, kdvSonrasiNet: 115000,
+  odenecekKdv: 15000, kdvSonrasiNet: 115000, aracBasiCiro: 85000, aracBasiGider: 20000,
 }))
 t(() => assert.deepEqual(r[1], {
   ay: '2026-10-01', aracSayisi: 0, ciro: 40000, gider: 0, net: 40000,
-  odenecekKdv: 0, kdvSonrasiNet: 40000,
+  odenecekKdv: 0, kdvSonrasiNet: 40000, aracBasiCiro: null, aracBasiGider: null,
 }))
 t(() => assert.deepEqual(r[2], {
   ay: '2026-09-01', aracSayisi: 1, ciro: 0, gider: 0, net: 0, odenecekKdv: 0, kdvSonrasiNet: 0,
+  aracBasiCiro: 0, aracBasiGider: 0,
 }))
 // devreden KDV (eksi) ödenecek değildir: 0 sayılır, net azalmaz/artmaz
 t(() => assert.deepEqual(r[3], {
   ay: '2026-08-01', aracSayisi: 0, ciro: 0, gider: 0, net: 0, odenecekKdv: -2000, kdvSonrasiNet: 0,
+  aracBasiCiro: null, aracBasiGider: null,
 }))
 t(() => assert.deepEqual(aylikOzet([], [], []), []))
+// araç başı (plan): kuruşa yuvarlanır, float kalmaz — 100,00 TL / 3 araç = 33,33 TL
+t(() => {
+  const x = aylikOzet([{ tur: 'GELIR', kurus: 10000, kaynak: 'KAYIT', islem_tarihi: '2026-12-01' }],
+    [1, 2, 3].map(() => ({ durum: 'TAMAMLANDI', tarih: '2026-12-02' })), [])
+  assert.equal(x[0].aracBasiCiro, 3333)
+})
 console.log(`aylik-ozet: ALL TESTS PASSED (${n})`)

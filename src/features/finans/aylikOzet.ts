@@ -28,6 +28,9 @@ export interface AylikOzetSatir {
   odenecekKdv: number
   /** net − max(0, ödenecek KDV): devreden KDV neti artırmaz */
   kdvSonrasiNet: number
+  /** Araç başı ciro / gider (kuruş, yuvarlanmış); o ay tamamlanan araç yoksa null. */
+  aracBasiCiro: number | null
+  aracBasiGider: number | null
 }
 
 const ayOf = (iso: string) => `${iso.slice(0, 7)}-01`
@@ -41,7 +44,7 @@ export function aylikOzet(
   const satir = (ay: string) => {
     let s = aylar.get(ay)
     if (!s) {
-      s = { ay, aracSayisi: 0, ciro: 0, gider: 0, net: 0, odenecekKdv: 0, kdvSonrasiNet: 0 }
+      s = { ay, aracSayisi: 0, ciro: 0, gider: 0, net: 0, odenecekKdv: 0, kdvSonrasiNet: 0, aracBasiCiro: null, aracBasiGider: null }
       aylar.set(ay, s)
     }
     return s
@@ -59,6 +62,10 @@ export function aylikOzet(
   for (const s of aylar.values()) {
     s.net = s.ciro - s.gider
     s.kdvSonrasiNet = s.net - Math.max(0, s.odenecekKdv)
+    if (s.aracSayisi > 0) {
+      s.aracBasiCiro = Math.round(s.ciro / s.aracSayisi)
+      s.aracBasiGider = Math.round(s.gider / s.aracSayisi)
+    }
   }
   return [...aylar.values()].sort((a, b) => b.ay.localeCompare(a.ay))
 }
