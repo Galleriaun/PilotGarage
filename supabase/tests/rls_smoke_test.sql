@@ -3345,6 +3345,26 @@ begin
 
   raise notice 'PASS 49: web randevusu — anon yalnızca anahtarlı oluşturma RPC''si, okuma yok; KVKK/telefon doğrulama, bal tuzağı, telefon/IP/genel hız sınırı; personel görür, durum ve kayda dönüştürme RPC''de, para kaydı yok (071)';
 
+  -- ── PASS 50: cari iş başı ücreti (072) — finans yazar, personel yazamaz, ≤0 reddedilir ──
+  update cari_isletmeler set birim_tutar = 2100.00 where id = v_cari69;
+  if (select birim_tutar from cari_isletmeler where id = v_cari69) <> 2100.00 then
+    raise exception 'FAIL: birim_tutar yazılamadı (072)';
+  end if;
+  begin
+    update cari_isletmeler set birim_tutar = 0 where id = v_cari69;
+    raise exception 'FAIL: sıfır birim_tutar kabul edildi (072)';
+  exception when check_violation then null;
+  end;
+  perform pg_temp.login(u_personel);
+  update cari_isletmeler set birim_tutar = 1.00 where id = v_cari69;
+  perform pg_temp.logout();
+  if (select birim_tutar from cari_isletmeler where id = v_cari69) <> 2100.00 then
+    raise exception 'FAIL: personel birim_tutar değiştirebildi (072)';
+  end if;
+  update cari_isletmeler set birim_tutar = null where id = v_cari69;
+
+  raise notice 'PASS 50: cari iş başı ücreti — yazılır/silinir, ≤0 reddedilir, personel değiştiremez (072)';
+
   raise notice '';
   raise notice '=== ALL TESTS PASSED (rolling back — no test data persists) ===';
 end;
