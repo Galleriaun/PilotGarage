@@ -49,6 +49,7 @@ const MesaiPersonelDetay = lazy(() => import('./features/mesai/MesaiPersonelDeta
 const FaturaKdv = lazy(() => import('./features/yonetim/FaturaKdv'))
 const WebRandevular = lazy(() => import('./features/randevu/WebRandevular'))
 const SirketEvraklari = lazy(() => import('./features/evrak/SirketEvraklari'))
+const PotansiyelCariler = lazy(() => import('./features/potansiyel/PotansiyelCariler'))
 
 export default function App() {
   return (
@@ -100,6 +101,8 @@ export default function App() {
                     <Route path="/yonetim/isletmeler" element={<Isletmeler />} />
                     <Route path="/yonetim/isletmeler/:id" element={<IsletmeDetay />} />
                     <Route path="/yonetim/sabit-giderler" element={<SabitGiderler />} />
+                    {/* 076: kurumsal satış adayları, RLS finans */}
+                    <Route path="/yonetim/potansiyel" element={<PotansiyelCariler />} />
                     <Route path="/yonetim/cop" element={<Cop />} />
                     {/* 074: işletmeden bağımsız; RLS finans (Yönetici + Muhasebe) */}
                     <Route path="/yonetim/evraklar" element={<SirketEvraklari />} />

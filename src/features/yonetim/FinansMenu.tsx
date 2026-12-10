@@ -78,6 +78,13 @@ const ITEMS: MenuItem[] = [
     icon: <BuildingIcon />,
   },
   {
+    path: '/yonetim/potansiyel',
+    title: 'Potansiyel Cariler',
+    subtitle: 'Galeri, filo, sigorta adayları',
+    iconBg: '#EEF4FF',
+    icon: <BuildingIcon color="#6B7280" />,
+  },
+  {
     path: '/yonetim/sabit-giderler',
     title: 'Sabit Giderler',
     subtitle: 'Kira, fatura, abonelikler',
