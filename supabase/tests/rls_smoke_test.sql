@@ -133,6 +133,7 @@ declare
   v_sonuc71   jsonb;
   v_sirket73  uuid; -- 074 şirket evrakları
   v_evrak73   uuid;
+  v_aday76    uuid; -- 076 potansiyel cari
   gelir_before numeric;
   gider_before numeric;
   gelir_after numeric;
@@ -3563,6 +3564,57 @@ begin
   perform pg_temp.logout();
 
   raise notice 'PASS 53: belge takibi — TSE/sigorta/yetki belgesi türleri, bitiş ≥ belge tarihi, personel görmez (075)';
+
+
+  -- ── PASS 54: potansiyel cari (076) — yalnızca finans görür/yazar, personel/anon hiçbir şey ──
+  perform pg_temp.login(u_muhasebe);
+  insert into potansiyel_cariler (business_id, ad, tur, yetkili, telefon, sonraki_adim, sonraki_tarih)
+  values (v_servis, 'RLS Test Galeri', 'GALERI', 'Ali Bey', '05320000000', 'Fiyat teklifi götür', public.istanbul_today() + 2)
+  returning id into v_aday76;
+  if (select durum from potansiyel_cariler where id = v_aday76) <> 'YENI'
+     or (select created_by from potansiyel_cariler where id = v_aday76) <> u_muhasebe then
+    raise exception 'FAIL: potansiyel cari varsayılanları yanlış (076)';
+  end if;
+  update potansiyel_cariler set durum = 'TEKLIF', son_gorusme = public.istanbul_today() where id = v_aday76;
+  if (select durum from potansiyel_cariler where id = v_aday76) <> 'TEKLIF'
+     or (select updated_at from potansiyel_cariler where id = v_aday76) is null then
+    raise exception 'FAIL: muhasebe potansiyel cariyi güncelleyemedi (076)';
+  end if;
+  begin
+    insert into potansiyel_cariler (business_id, ad, tur) values (v_servis, 'x', 'UYDURMA');
+    raise exception 'FAIL: geçersiz tür kabul edildi (076)';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into potansiyel_cariler (business_id, ad, tur) values (v_servis, '  ', 'FILO');
+    raise exception 'FAIL: boş ad kabul edildi (076)';
+  exception when check_violation then null;
+  end;
+  perform pg_temp.logout();
+
+  perform pg_temp.login(u_personel);
+  if exists (select 1 from potansiyel_cariler) then
+    raise exception 'FAIL: personel potansiyel carileri görebildi (076)';
+  end if;
+  begin
+    insert into potansiyel_cariler (business_id, ad, tur) values (v_servis, 'Personel', 'FILO');
+    raise exception 'FAIL: personel potansiyel cari ekleyebildi (076)';
+  exception when others then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+  end;
+  perform pg_temp.logout();
+  if has_table_privilege('anon', 'public.potansiyel_cariler', 'select') then
+    raise exception 'FAIL: anon potansiyel carileri okuyabiliyor (076)';
+  end if;
+
+  perform pg_temp.login(u_muhasebe);
+  delete from potansiyel_cariler where id = v_aday76;
+  perform pg_temp.logout();
+  if exists (select 1 from potansiyel_cariler where id = v_aday76) then
+    raise exception 'FAIL: finans potansiyel cariyi silemedi (076)';
+  end if;
+
+  raise notice 'PASS 54: potansiyel cari — finans ekler/günceller/siler, tür/ad kısıtlı, personel ve anon görmez (076)';
 
   raise notice '';
   raise notice '=== ALL TESTS PASSED (rolling back — no test data persists) ===';
