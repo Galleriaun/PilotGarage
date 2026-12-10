@@ -3537,6 +3537,33 @@ begin
 
   raise notice 'PASS 52: şirket evrakları — PGA/ILME/PLT, finans görür/ekler, yalnızca Yönetici siler ve unvan değiştirir, personel/bekleyen/anon hiçbir şey görmez, tür/yol/dosya türü kısıtlı, bucket özel (074)';
 
+
+  -- ── PASS 53: belge takibi (075) — TSE, sigorta, yetki belgesi türleri; geçerlilik bitişi tarih sırası ──
+  perform pg_temp.login(u_muhasebe);
+  insert into sirket_evraklari (sirket_id, tur, baslik, belge_tarihi, gecerlilik_bitis, storage_path, dosya_adi, mime_type, boyut)
+  values (v_sirket73, 'TSE_HYB', 'RLS TSE HYB', '2026-01-01', '2027-01-01', v_sirket73::text || '/rls-test-075a.pdf', 'tse.pdf', 'application/pdf', 100),
+         (v_sirket73, 'SIGORTA', 'RLS Mesleki Sorumluluk', '2026-01-01', '2027-01-01', v_sirket73::text || '/rls-test-075b.pdf', 'sigorta.pdf', 'application/pdf', 100),
+         (v_sirket73, 'YETKI_BELGESI', 'RLS Yetki Belgesi', null, null, v_sirket73::text || '/rls-test-075c.pdf', 'yetki.pdf', 'application/pdf', 100);
+  if (select count(*) from sirket_evraklari where baslik like 'RLS %' and tur in ('TSE_HYB', 'SIGORTA', 'YETKI_BELGESI')) <> 3 then
+    raise exception 'FAIL: yeni belge türleri eklenemedi (075)';
+  end if;
+  -- bitiş, belge tarihinden önce olamaz
+  begin
+    insert into sirket_evraklari (sirket_id, tur, baslik, belge_tarihi, gecerlilik_bitis, storage_path, dosya_adi, mime_type, boyut)
+    values (v_sirket73, 'SIGORTA', 'x', '2026-06-01', '2026-05-01', v_sirket73::text || '/rls-x75.pdf', 'x.pdf', 'application/pdf', 10);
+    raise exception 'FAIL: belge tarihinden önceki bitiş kabul edildi (075)';
+  exception when check_violation then null;
+  end;
+  perform pg_temp.logout();
+  -- personel yine hiçbirini görmez
+  perform pg_temp.login(u_personel);
+  if exists (select 1 from sirket_evraklari where tur in ('TSE_HYB', 'SIGORTA', 'YETKI_BELGESI')) then
+    raise exception 'FAIL: personel belge takibi evrakını görebildi (075)';
+  end if;
+  perform pg_temp.logout();
+
+  raise notice 'PASS 53: belge takibi — TSE/sigorta/yetki belgesi türleri, bitiş ≥ belge tarihi, personel görmez (075)';
+
   raise notice '';
   raise notice '=== ALL TESTS PASSED (rolling back — no test data persists) ===';
 end;

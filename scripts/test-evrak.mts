@@ -8,6 +8,7 @@ import {
   evrakYolu,
   gecerlilik,
   turaGoreGrupla,
+  uyarilacakEvraklar,
 } from '../src/features/evrak/evrak.ts'
 
 let n = 0
@@ -17,7 +18,7 @@ const t = (f: () => void) => { f(); n++ }
 t(() => assert.deepEqual(
   EVRAK_TURLERI.map((x) => x.kod),
   ['VEKALETNAME', 'IMZA_SIRKULERI', 'VERGI_LEVHASI', 'TICARET_SICIL_GAZETESI',
-   'FAALIYET_BELGESI', 'KIMLIK', 'DIGER'],
+   'FAALIYET_BELGESI', 'TSE_HYB', 'SIGORTA', 'YETKI_BELGESI', 'KIMLIK', 'DIGER'],
 ))
 
 // dosya kontrolü: pdf / jpg / png, 20 MB sınırı, boş dosya reddi
@@ -62,6 +63,34 @@ t(() => {
   const g = turaGoreGrupla([{ id: 'z', tur: 'YENI_TUR', belge_tarihi: null, created_at: '2026-12-01T10:00:00Z' }])
   assert.equal(g.length, 1)
   assert.equal(g[0].tur, 'DIGER')
+})
+
+// belge takibi (075): her şirket+tür için yalnızca EN YENİ bitişli belge sayılır;
+// yenisi yüklenen eski sigorta uyarı vermez. Dolmuş önce, sonra en yakın bitiş.
+t(() => {
+  const e = (id: string, sirket_id: string, tur: string, gecerlilik_bitis: string | null, belge_tarihi: string | null = null) =>
+    ({ id, sirket_id, tur, gecerlilik_bitis, belge_tarihi, created_at: '2026-12-01T10:00:00Z' })
+  const u = uyarilacakEvraklar([
+    e('eskiSig', 'p', 'SIGORTA', '2026-11-01', '2025-11-01'),   // yenisi var → sayılmaz
+    e('yeniSig', 'p', 'SIGORTA', '2027-11-01', '2026-11-01'),   // geçerli → sayılmaz
+    e('tse', 'p', 'TSE_HYB', '2026-12-20', '2025-12-20'),       // 10 gün → YAKINDA
+    e('vek', 'i', 'VEKALETNAME', '2026-12-01'),                 // dolmuş
+    e('vekP', 'p', 'VEKALETNAME', '2026-12-25'),                // başka şirket, ayrı sayılır
+    e('kim', 'p', 'KIMLIK', null),                              // bitiş yok → sayılmaz
+  ], '2026-12-10')
+  assert.deepEqual(u.map((x) => [x.evrak.id, x.durum, x.kalanGun]), [
+    ['vek', 'DOLDU', -9],
+    ['tse', 'YAKINDA', 10],
+    ['vekP', 'YAKINDA', 15],
+  ])
+})
+// DIGER türünde her belge ayrı (farklı şeyler olabilir), en yeni kuralı uygulanmaz
+t(() => {
+  const u = uyarilacakEvraklar([
+    { id: 'a', sirket_id: 'p', tur: 'DIGER', gecerlilik_bitis: '2026-12-11', belge_tarihi: null, created_at: '2026-12-01T10:00:00Z' },
+    { id: 'b', sirket_id: 'p', tur: 'DIGER', gecerlilik_bitis: '2027-12-11', belge_tarihi: null, created_at: '2026-12-02T10:00:00Z' },
+  ], '2026-12-10')
+  assert.deepEqual(u.map((x) => x.evrak.id), ['a'])
 })
 
 console.log(`test-evrak: ${n} OK`)
