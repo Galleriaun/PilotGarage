@@ -7,6 +7,7 @@ const BUCKET = 'sirket-evraklari'
 export interface Sirket {
   id: string
   kod: string
+  kisa_ad: string
   unvan: string
   sira: number
 }
@@ -33,7 +34,7 @@ export function useSirketler() {
     queryFn: async (): Promise<Sirket[]> => {
       const { data, error } = await supabase
         .from('sirketler')
-        .select('id, kod, unvan, sira')
+        .select('id, kod, kisa_ad, unvan, sira')
         .order('sira')
       if (error) throw error
       return data as Sirket[]

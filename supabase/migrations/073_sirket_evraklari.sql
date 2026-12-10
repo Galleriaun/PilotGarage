@@ -26,15 +26,17 @@ $$;
 create table public.sirketler (
   id uuid primary key default gen_random_uuid(),
   kod text not null unique check (kod ~ '^[A-Z]{2,10}$'),
+  kisa_ad text not null check (length(btrim(kisa_ad)) between 1 and 20),
   unvan text not null check (length(btrim(unvan)) between 1 and 200),
   sira int not null default 0,
   created_at timestamptz not null default now()
 );
 
-insert into public.sirketler (kod, unvan, sira) values
-  ('PGA', 'PGA', 1),
-  ('ILME', 'İLME', 2),
-  ('PLT', 'PLT', 3)
+-- Unvanlar muhasebe gruplarındaki ticaret sicil belgelerinden; Yönetici düzeltebilir.
+insert into public.sirketler (kod, kisa_ad, unvan, sira) values
+  ('PGA', 'PGA', 'PGA Oto Ekspertiz Otomotiv Sanayi ve Ticaret Limited Şirketi', 1),
+  ('ILME', 'İLME', 'İLME Oto Ekspertiz ve Otomotiv Limited Şirketi', 2),
+  ('PLT', 'PLT', 'PLT Oto Ekspertiz Otomotiv Otelcilik Sanayi ve Ticaret Limited Şirketi', 3)
 on conflict (kod) do nothing;
 
 alter table public.sirketler enable row level security;

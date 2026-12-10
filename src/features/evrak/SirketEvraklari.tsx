@@ -117,7 +117,8 @@ export default function SirketEvraklari() {
       {sirketlerQ.isError ? (
         <p className="px-6 py-10 text-center text-sm text-danger">Şirketler yüklenemedi. Sayfayı yenileyin.</p>
       ) : (
-        <div className="flex gap-2 px-6 pb-4">
+        <>
+        <div className="flex gap-2 px-6 pb-2">
           {sirketler.map((s) => {
             const on = s.id === secili
             return (
@@ -132,11 +133,13 @@ export default function SirketEvraklari() {
                   color: on ? 'var(--seg-fg-on)' : 'var(--seg-fg)',
                 }}
               >
-                {s.unvan}
+                {s.kisa_ad}
               </button>
             )
           })}
         </div>
+        <div className="px-6 pb-4 text-[12px] text-muted">{seciliSirket?.unvan ?? ''}</div>
+        </>
       )}
 
       {evraklarQ.isError ? (
@@ -150,7 +153,7 @@ export default function SirketEvraklari() {
           <div className="mb-[14px] flex h-[52px] w-[52px] items-center justify-center rounded-[16px] bg-field">
             <FolderIcon color="#ADADAD" size={24} />
           </div>
-          <div className="mb-1 text-[15px] font-bold text-ink">{seciliSirket?.unvan ?? ''} için evrak yok</div>
+          <div className="mb-1 text-[15px] font-bold text-ink">{seciliSirket?.kisa_ad ?? ''} için evrak yok</div>
           <div className="text-[13px] text-muted">Sağ üstteki &quot;Ekle&quot; ile vekâletname, imza sirküleri gibi evrakları yükleyin.</div>
         </div>
       ) : (
@@ -222,7 +225,7 @@ export default function SirketEvraklari() {
 
       <FormModal
         open={form.open}
-        title={`${seciliSirket?.unvan ?? ''} — evrak ekle`}
+        title={`${seciliSirket?.kisa_ad ?? ''} — evrak ekle`}
         error={hata}
         busy={ekle.isPending}
         confirmLabel="Yükle"
