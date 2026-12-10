@@ -574,7 +574,16 @@ export default function KayitDetay() {
             />
           </div>
         )}
-        <p className="mb-6 text-[15px] text-muted">{subtitleParts.join(' · ') || '—'}</p>
+        <p className={`${editing ? 'mb-6' : 'mb-2'} text-[15px] text-muted`}>{subtitleParts.join(' · ') || '—'}</p>
+        {!editing && (
+          <button
+            type="button"
+            onClick={() => void navigate(`/sikayetler?kayit=${kayit.id}`)}
+            className="mb-5 cursor-pointer p-0 text-[13px] font-semibold text-danger underline-offset-2 hover:underline"
+          >
+            Şikayet / itiraz ekle
+          </button>
+        )}
 
         {/* Info grid */}
         <div className="mb-3 flex gap-[10px]">
