@@ -10,6 +10,7 @@ import { HomeHeader } from './HomeHeader'
 import GaleriHome from './GaleriHome'
 import type { Kayit, KayitDurum } from './types'
 import { WebRandevuKarti } from '../randevu/WebRandevuKarti'
+import { SikayetKarti } from '../sikayet/SikayetKarti'
 
 type Filter = 'ALL' | 'ONAYLANMAMIS' | KayitDurum
 
@@ -155,6 +156,7 @@ function ServisHome() {
       </div>
 
       <WebRandevuKarti />
+      <SikayetKarti />
 
       <div className="px-6 pt-[10px]">
         <button

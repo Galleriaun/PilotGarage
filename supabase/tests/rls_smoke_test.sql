@@ -95,6 +95,7 @@ declare
 
   v_paket    uuid;
   v_kayit    uuid;
+  v_sikayet  uuid; -- 073
   v_kayit2   uuid; -- second kayıt for the silme-with-pending-gelir case
   v_kayit_g  uuid; -- a GALERI kayıt the SERVIS staff must not see
   v_cari     uuid;
@@ -3364,6 +3365,57 @@ begin
   update cari_isletmeler set birim_tutar = null where id = v_cari69;
 
   raise notice 'PASS 50: cari iş başı ücreti — yazılır/silinir, ≤0 reddedilir, personel değiştiremez (072)';
+
+  -- ── PASS 51: şikayet / itiraz kaydı (073) — personel açar, yalnızca finans kapatır, süre 3 gün ──
+  -- (c) bölümü personele GALERI erişimi verdi; kapsam testi için geri al
+  delete from business_members where profile_id = u_personel and business_id = v_galeri;
+  perform pg_temp.login(u_personel);
+  insert into sikayetler (business_id, kayit_id, kanal, konu)
+  values (v_servis, v_kayit, 'TELEFON', 'Dyno testi yapılmadı diyor') returning id into v_sikayet;
+  if (select durum from sikayetler where id = v_sikayet) <> 'ACIK'
+     or (select son_tarih from sikayetler where id = v_sikayet) <> public.istanbul_today() + 3
+     or (select created_by from sikayetler where id = v_sikayet) <> u_personel then
+    raise exception 'FAIL: şikayet varsayılanları yanlış (073)';
+  end if;
+  -- personel kapatamaz (RLS: güncelleme yalnızca finans)
+  update sikayetler set durum = 'COZULDU', cozum = 'x' where id = v_sikayet;
+  if (select durum from sikayetler where id = v_sikayet) <> 'ACIK' then
+    raise exception 'FAIL: personel şikayeti kapatabildi (073)';
+  end if;
+  -- erişemediği işletmeye açamaz
+  begin
+    insert into sikayetler (business_id, kanal, konu) values (v_galeri, 'TELEFON', 'x');
+    raise exception 'FAIL: personel erişemediği işletmeye şikayet açtı (073)';
+  exception when others then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+  end;
+  -- boş konu reddedilir
+  begin
+    insert into sikayetler (business_id, kanal, konu) values (v_servis, 'TELEFON', '   ');
+    raise exception 'FAIL: boş konulu şikayet kabul edildi (073)';
+  exception when check_violation then null;
+  end;
+  perform pg_temp.logout();
+
+  -- muhasebe kapatır; çözüm notu zorunlu, kapanış zamanı damgalanır
+  perform pg_temp.login(u_muhasebe);
+  begin
+    update sikayetler set durum = 'COZULDU' where id = v_sikayet;
+    raise exception 'FAIL: çözüm notu olmadan kapatıldı (073)';
+  exception when check_violation then null;
+  end;
+  update sikayetler set durum = 'COZULDU', cozum = 'Dyno çıktısı müşteriye gönderildi' where id = v_sikayet;
+  if (select cozuldu_at from sikayetler where id = v_sikayet) is null then
+    raise exception 'FAIL: kapanış zamanı damgalanmadı (073)';
+  end if;
+  perform pg_temp.logout();
+
+  -- anon hiçbir şey göremez
+  if has_table_privilege('anon', 'public.sikayetler', 'select') then
+    raise exception 'FAIL: anon şikayetleri okuyabiliyor (073)';
+  end if;
+
+  raise notice 'PASS 51: şikayet kaydı — personel açar, finans kapatır (çözüm notu zorunlu), 3 gün süre, işletme kapsamı, anon yok (073)';
 
   raise notice '';
   raise notice '=== ALL TESTS PASSED (rolling back — no test data persists) ===';
