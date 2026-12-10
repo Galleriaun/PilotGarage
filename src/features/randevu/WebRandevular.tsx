@@ -1,13 +1,18 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { useAuth } from '../../app/providers/AuthProvider'
 import { useBusiness } from '../../app/providers/BusinessProvider'
 import ConfirmDialog from '../../components/ui/ConfirmDialog'
 import { rpcErrorText } from '../../lib/errors'
-import { formatCreatedStamp } from '../../lib/dates'
-import { usePaketler } from '../kayit/api'
+import { formatCreatedStamp, istanbulTodayISO } from '../../lib/dates'
+import { formatTL, numericStringToKurus } from '../../lib/money'
+import { canSeeFinance } from '../../lib/rbac'
+import { useKayitlar, usePaketler } from '../kayit/api'
+import { ayEtiketi } from '../kayit/galeriAy'
 import { EmptyState } from '../kayit/components'
 import { CalendarBoxIcon, FormModal, ScreenHeader, modalFieldLabel, modalInputCls } from '../yonetim/shared'
 import { useRandevuDurum, useRandevuKaydaDonustur, useWebRandevular } from './api'
+import { kaynakOzeti } from './kaynakOzeti'
 import {
   kaynakEtiketi,
   randevuFiltrele,
@@ -32,10 +37,45 @@ const DURUM_ETIKET: Record<WebRandevuDurum, { label: string; bg: string; fg: str
   IPTAL: { label: 'İptal', bg: '#9A9A9A', fg: '#fff' },
 }
 
+/** Bu ayın web randevuları kaynağa göre: randevu → kayıt → ciro (finans rolleri). */
+function KaynakKarti({ randevular, businessId }: { randevular: WebRandevu[]; businessId: string }) {
+  const { data: kayitlar = [] } = useKayitlar(businessId)
+  const ay = istanbulTodayISO().slice(0, 7)
+  const satirlar = useMemo(() => {
+    const kurus = new Map<string, number>()
+    for (const k of kayitlar) {
+      const v = k.tutar ?? k.paket?.price
+      if (v != null) kurus.set(k.id, numericStringToKurus(v))
+    }
+    return kaynakOzeti(randevular, kurus, ay)
+  }, [randevular, kayitlar, ay])
+  if (satirlar.length === 0) return null
+  return (
+    <div className="mx-6 mb-3 rounded-[16px] bg-card px-4 py-[8px]">
+      <div className="pb-[4px] pt-[4px] text-[11px] font-bold tracking-[0.5px] text-faint">
+        {ayEtiketi(ay).toLocaleUpperCase('tr-TR')} · KAYNAKLAR
+      </div>
+      {satirlar.map((s) => (
+        <div key={s.kaynak} className="flex items-center justify-between gap-3 py-[7px] text-[13px]">
+          <span className="min-w-0 truncate font-semibold text-ink">{s.kaynak}</span>
+          <span className="shrink-0 text-muted">
+            {s.randevu} randevu · {s.kayit} kayıt · <span className="font-semibold text-ink">{formatTL(s.kurus)}</span>
+          </span>
+        </div>
+      ))}
+      <p className="pb-[4px] text-[11.5px] leading-snug text-faint">
+        Reklamdan telefonla gelenler burada yok; Google Ads'te ölçülüyor.
+      </p>
+    </div>
+  )
+}
+
 /** 071: web sitesinden gelen online randevular — her rol görür (kayıt kapsamı). */
 export default function WebRandevular() {
   const navigate = useNavigate()
   const { activeBusiness } = useBusiness()
+  const { profile } = useAuth()
+  const isFinance = canSeeFinance(profile?.role ?? null)
   const businessId = activeBusiness?.id ?? ''
   const { data: randevular = [], isPending, error } = useWebRandevular(businessId)
   const { data: paketler = [] } = usePaketler(businessId)
@@ -95,6 +135,8 @@ export default function WebRandevular() {
   return (
     <div className="screen-forward">
       <ScreenHeader title="Web randevuları" icon={<CalendarBoxIcon />} iconBg="#FFF4E5" />
+
+      {isFinance && !isPending && !error && <KaynakKarti randevular={randevular} businessId={businessId} />}
 
       <div className="flex gap-2 overflow-x-auto px-6">
         {FILTRELER.map((f) => {
