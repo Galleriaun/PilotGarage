@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { useAuth } from '../../app/providers/AuthProvider'
+import { useBusiness } from '../../app/providers/BusinessProvider'
 import { formatDateDots } from '../../lib/dates'
 import { formatTL, kurusToInput, numericStringToKurus } from '../../lib/money'
 import { canSeeFinance } from '../../lib/rbac'
@@ -27,6 +28,8 @@ import KomisyonBankaSecici from '../../components/ui/KomisyonBankaSecici'
 import FaturaKarti from './FaturaKarti'
 import { digitsOnly, KAYIT_MAX, KM_DIGITS, YIL_DIGITS, YIL_MAX, YIL_MIN } from './limits'
 import { formatTelDisplay, isTelComplete, normalizeTel, telHref } from './telefon'
+import { PlakaUyari } from './PlakaUyari'
+import { yorumIstenebilir, yorumMesaji, yorumWhatsappLinki } from './yorum'
 import {
   ArrowLeftSmall,
   ArrowRightSmall,
@@ -80,6 +83,7 @@ export default function KayitDetay() {
   const requestSilme = useRequestKayitSilme()
   const tekrarOnaya = useKayitTekrarOnaya()
   const { profile } = useAuth()
+  const { activeBusiness } = useBusiness()
   const isFinance = canSeeFinance(profile?.role ?? null)
   // Tekrar Onaya Gönder (051): karar Onay'da, o yüzden yalnızca Yönetici
   const isYonetici = profile?.role === 'YONETICI'
@@ -446,6 +450,7 @@ export default function KayitDetay() {
                 maxLength={KAYIT_MAX.plaka}
                 className="w-full border-none bg-transparent p-0 text-xl font-bold tracking-[1px] text-ink outline-none"
               />
+              <PlakaUyari businessId={kayit.business_id} plaka={draft.plaka} tarih={draft.tarih} haricId={kayit.id} />
             </div>
           ) : (
             <h1 className="text-[28px] font-bold tracking-[1px] text-ink">{kayit.plaka}</h1>
@@ -537,6 +542,18 @@ export default function KayitDetay() {
               )}
             </div>
             {isTelComplete(kayit.musteri_tel) && (
+              <div className="flex shrink-0 items-center gap-2">
+              {yorumIstenebilir(kayit, activeBusiness?.code) && (
+                <a
+                  href={yorumWhatsappLinki(kayit.musteri_tel, yorumMesaji(kayit))}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="pressable flex h-10 shrink-0 cursor-pointer items-center rounded-full px-[14px] text-[13px] font-semibold text-white"
+                  style={{ background: '#25D366' }}
+                >
+                  Yorum iste
+                </a>
+              )}
               <a
                 href={telHref(kayit.musteri_tel)}
                 aria-label="Müşteriyi ara"
@@ -544,6 +561,7 @@ export default function KayitDetay() {
               >
                 <PhoneIcon size={17} color="#fff" />
               </a>
+              </div>
             )}
           </div>
         )}

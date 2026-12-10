@@ -13,6 +13,7 @@ import { buildFinansAlanlari, gelirBaseKurus, YONTEM_LABELS } from './finans'
 import KomisyonBankaSecici from '../../components/ui/KomisyonBankaSecici'
 import { digitsOnly, KAYIT_MAX, KM_DIGITS, YIL_DIGITS, YIL_MAX, YIL_MIN } from './limits'
 import { isTelComplete, normalizeTel } from './telefon'
+import { PlakaUyari } from './PlakaUyari'
 import { PhotoPlaceholderIcon, PlusDashedIcon, XIcon } from './icons'
 import { BackChevron } from '../auth/EyeIcon'
 import type { KayitDurum, KayitFinansAlanlari } from './types'
@@ -138,7 +139,7 @@ export default function YeniKayit() {
         fields: {
           musteri_adi: musteriAdi.trim(),
           musteri_tel: musteriTel,
-          plaka,
+          plaka: plaka.trim().toLocaleUpperCase('tr-TR'),
           marka: marka.trim(),
           model: model.trim(),
           yil: yilNum,
@@ -222,6 +223,7 @@ export default function YeniKayit() {
               autoCapitalize="characters"
               className={`${inputCls} text-[17px] font-bold tracking-[1px]`}
             />
+            <PlakaUyari businessId={businessId} plaka={plaka} tarih={tarih} />
           </div>
 
           <div>
