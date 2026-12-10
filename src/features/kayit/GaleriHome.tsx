@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
+import { useAuth } from '../../app/providers/AuthProvider'
 import { useBusiness } from '../../app/providers/BusinessProvider'
-import { formatDayMonth, istanbulTodayISO } from '../../lib/dates'
+import { formatCreatedStamp, formatDayMonth, istanbulTodayISO } from '../../lib/dates'
+import { canSeeFinance } from '../../lib/rbac'
 import { formatTL, numericStringToKurus } from '../../lib/money'
 import { useCariIsletmeler } from '../yonetim/api'
 import { aylikAlacak, faturaDonemleri, type AlacakDurum } from '../yonetim/cariTakvim'
 import { cariBakiyeKurus } from '../yonetim/Isletmeler'
 import type { CariIsletme } from '../yonetim/types'
+import { aktarimDurumu } from './aktarim'
 import { useKayitlar } from './api'
 import { EmptyState, SearchAddBar, StatusPill } from './components'
 import { vadeliTahsilEdildi } from './fatura'
@@ -139,6 +142,28 @@ function CariKarti({ cari, rows, ay }: { cari: CariIsletme; rows: Row[]; ay: str
   )
 }
 
+// ── eksper.mobi aktarım durumu ───────────────────────────────
+
+function AktarimKarti({ rows }: { rows: Kayit[] }) {
+  const d = useMemo(() => aktarimDurumu(rows, new Date()), [rows])
+  return (
+    <div
+      className={`mx-6 mt-[10px] rounded-[14px] px-4 py-[11px] text-[12.5px] ${d.gecikti ? 'bg-danger-soft' : 'bg-card'}`}
+      role={d.gecikti ? 'alert' : undefined}
+    >
+      <div className={`font-semibold ${d.gecikti ? 'text-danger' : 'text-ink'}`}>
+        {d.gecikti
+          ? `${formatDayMonth(d.beklenenGun)} akşamı eksper.mobi aktarımı gelmedi`
+          : 'eksper.mobi aktarımı çalışıyor'}
+      </div>
+      <div className="mt-[2px] truncate text-muted">
+        {d.son ? `Son aktarım: ${formatCreatedStamp(d.son)} · ${d.sonAdet} iş` : 'Henüz aktarım yok'}
+        {d.gecikti && ' · 20:30 görevini kontrol edin'}
+      </div>
+    </div>
+  )
+}
+
 // ── Ay seçici ────────────────────────────────────────────────
 
 function AySecici({ ay, buAy, onChange }: { ay: string; buAy: string; onChange: (ay: string) => void }) {
@@ -222,6 +247,8 @@ function IsKarti({ k }: { k: Row }) {
 export default function GaleriHome() {
   const navigate = useNavigate()
   const { activeBusiness } = useBusiness()
+  const { profile } = useAuth()
+  const isFinance = canSeeFinance(profile?.role ?? null)
   const businessId = activeBusiness?.id ?? ''
   const { data: kayitlar = [], isPending, isError } = useKayitlar(businessId)
   const { data: cariler = [] } = useCariIsletmeler(businessId)
@@ -276,6 +303,8 @@ export default function GaleriHome() {
       {duzenliCariler.map((c) => (
         <CariKarti key={c.id} cari={c} rows={rows} ay={ay} />
       ))}
+
+      {isFinance && !isPending && !isError && <AktarimKarti rows={kayitlar} />}
 
       <AySecici ay={ay} buAy={buAy} onChange={setAy} />
 
