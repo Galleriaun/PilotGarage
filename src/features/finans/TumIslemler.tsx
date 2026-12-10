@@ -190,20 +190,12 @@ export default function TumIslemler() {
 
   let gelir = 0
   let gider = 0
-  let nakitNet = 0
-  let kkNet = 0
-  let havaleNet = 0
   for (const i of filtered) {
-    // Transfer iç aktarım: Gelir/Gider toplamlarına GİRMEZ (ciro şişmesin),
-    // ama kovalar arasında para gerçekten taşındığı için split'e GİRER (041)
+    // Transfer iç aktarım: Gelir/Gider toplamlarına GİRMEZ (ciro şişmesin, 041)
     if (!isTransfer(i)) {
       if (i.tur === 'GELIR') gelir += i.kurus
       else gider += i.kurus
     }
-    const signed = i.tur === 'GELIR' ? i.kurus : -i.kurus
-    if (i.odeme_yontemi === 'NAKIT') nakitNet += signed
-    else if (i.odeme_yontemi === 'KREDI_KARTI') kkNet += signed
-    else if (i.odeme_yontemi === 'HAVALE') havaleNet += signed
   }
 
   // Listede transfer TEK satır: eş bacak (KK girişi) gizlenir. Gelir/Gider
@@ -406,12 +398,11 @@ export default function TumIslemler() {
           />
         </div>
 
-        {/* Summary — mobilde satırlar sarmalar (tam sayılar görünsün diye);
-            masaüstünde tek satır. Kredi Kartı mobilde "Kredi K." */}
+        {/* Summary — Nakit/KK/Havale kova satırı 2026-12-10'da kaldırıldı */}
         <div className="mb-4 rounded-[14px] bg-[linear-gradient(150deg,#1C1C1E,#0A0A0A)] px-4 py-3">
           <div className="flex flex-wrap items-baseline gap-x-[18px] gap-y-[6px]">
             {/* Owner 2026-12-01: Muhasebe toplam bakiyeyi görmez — "Toplam" ve
-                kova satırı yalnızca Yönetici (yalnızca görünüm) */}
+                (yalnızca görünüm) */}
             {isYonetici && (
             <div className="flex shrink-0 items-baseline gap-1">
               <span className="text-xs font-semibold text-white/55">Toplam:</span>
@@ -433,31 +424,6 @@ export default function TumIslemler() {
               </span>
             </div>
           </div>
-          {isYonetici && (
-          <div className="mt-2 flex flex-wrap items-baseline gap-x-[18px] gap-y-[6px] border-t border-white/10 pt-2">
-            <div className="flex shrink-0 items-baseline gap-1">
-              <span className="text-xs font-semibold text-white/55">Nakit:</span>
-              <span className="whitespace-nowrap text-[13px] font-bold text-[#4ADE80]">
-                {formatTL(nakitNet)}
-              </span>
-            </div>
-            <div className="flex shrink-0 items-baseline gap-1">
-              <span className="text-xs font-semibold text-white/55">
-                <span className="md:hidden">Kredi K.:</span>
-                <span className="hidden md:inline">Kredi Kartı:</span>
-              </span>
-              <span className="whitespace-nowrap text-[13px] font-bold text-[#60A5FA]">
-                {formatTL(kkNet)}
-              </span>
-            </div>
-            <div className="flex shrink-0 items-baseline gap-1">
-              <span className="text-xs font-semibold text-white/55">Havale:</span>
-              <span className="whitespace-nowrap text-[13px] font-bold text-[#C4B5FD]">
-                {formatTL(havaleNet)}
-              </span>
-            </div>
-          </div>
-          )}
         </div>
 
         {/* List */}
