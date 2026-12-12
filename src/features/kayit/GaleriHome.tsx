@@ -40,12 +40,12 @@ const ALACAK_META: Record<AlacakDurum, { label: string; color: string }> = {
 
 const GUNLER = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi']
 
-function gunBasligi(iso: string): string {
+export function gunBasligi(iso: string): string {
   const gun = GUNLER[new Date(`${iso}T00:00:00Z`).getUTCDay()]
   return `${formatDayMonth(iso)} ${gun}`
 }
 
-function kayitKurus(k: Kayit): number | null {
+export function kayitKurus(k: Kayit): number | null {
   if (k.tutar != null) return numericStringToKurus(k.tutar)
   if (k.paket?.price != null) return numericStringToKurus(k.paket.price)
   return null
@@ -166,7 +166,7 @@ function AktarimKarti({ rows }: { rows: Kayit[] }) {
 
 // ── Ay seçici ────────────────────────────────────────────────
 
-function AySecici({ ay, buAy, onChange }: { ay: string; buAy: string; onChange: (ay: string) => void }) {
+export function AySecici({ ay, buAy, onChange }: { ay: string; buAy: string; onChange: (ay: string) => void }) {
   const ileriYok = ay >= buAy
   const ok = 'pressable flex h-9 w-9 cursor-pointer items-center justify-center rounded-[10px] bg-field text-[18px] font-semibold text-ink disabled:cursor-default disabled:opacity-30'
   return (
