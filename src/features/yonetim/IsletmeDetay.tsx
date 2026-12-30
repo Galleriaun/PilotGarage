@@ -8,18 +8,21 @@ import { formatTL, numericStringToKurus, parseTLToKurus } from '../../lib/money'
 import { formatRelativeDate, istanbulTodayISO } from '../../lib/dates'
 import { BackChevron } from '../auth/EyeIcon'
 import { CalendarIcon, PhoneIcon } from '../kayit/icons'
+import { KAYIT_MAX } from '../kayit/limits'
 import { formatTelDisplay, isTelGenelComplete, normalizeTelGenel, telHref } from '../kayit/telefon'
 import {
   useAddHareket,
   useCariIsletme,
   useDeleteCari,
   useDeleteHareket,
+  useSetHareketArac,
   useToplaOdeme,
   useUpdateCari,
   useYansitHareket,
 } from './api'
 import type { CariHareket } from './types'
 import DuzenliCariPanel from './DuzenliCariPanel'
+import { aracAdi, aracDuzenlenebilir } from './cariArac'
 import { acikBorclar, ekstreMetni } from './cariEkstre'
 import { bakiyeTag, cariBakiyeKurus } from './Isletmeler'
 import {
@@ -66,14 +69,24 @@ export default function IsletmeDetay() {
   const updateCari = useUpdateCari()
   const deleteHareket = useDeleteHareket()
   const deleteCari = useDeleteCari()
+  const setArac = useSetHareketArac()
 
   // Borç Ekle — alacak hareketi; TEKRAR = her ay otomatik borç (0 = tek sefer)
   const [borcModal, setBorcModal] = useState<{
     open: boolean
     tutar: string
     note: string
+    marka: string
+    model: string
     gun: number
-  }>({ open: false, tutar: '', note: '', gun: 0 })
+  }>({ open: false, tutar: '', note: '', marka: '', model: '', gun: 0 })
+  // 077: mevcut borcun marka/modeli
+  const [aracModal, setAracModal] = useState<{
+    hareket: CariHareket | null
+    marka: string
+    model: string
+  }>({ hareket: null, marka: '', model: '' })
+  const [aracError, setAracError] = useState('')
   const [error, setError] = useState('')
 
   // Genel Ödeme Topla — bakiyeden düşer, kasa geliri olarak Onay'a gider
@@ -196,10 +209,27 @@ export default function IsletmeDetay() {
         kurus,
         note: borcModal.note.trim(),
         odemeGunu: borcModal.gun,
+        marka: borcModal.gun > 0 ? '' : borcModal.marka.trim(),
+        model: borcModal.gun > 0 ? '' : borcModal.model.trim(),
       })
       setBorcModal((m) => ({ ...m, open: false }))
     } catch {
       setError('Kaydedilemedi. Tekrar deneyin.')
+    }
+  }
+
+  async function onSaveArac() {
+    if (!aracModal.hareket) return
+    setAracError('')
+    try {
+      await setArac.mutateAsync({
+        hareketId: aracModal.hareket.id,
+        marka: aracModal.marka.trim(),
+        model: aracModal.model.trim(),
+      })
+      setAracModal((m) => ({ ...m, hareket: null }))
+    } catch {
+      setAracError('Kaydedilemedi. Tekrar deneyin.')
     }
   }
 
@@ -407,7 +437,7 @@ export default function IsletmeDetay() {
             type="button"
             onClick={() => {
               setError('')
-              setBorcModal({ open: true, tutar: '', note: '', gun: 0 })
+              setBorcModal({ open: true, tutar: '', note: '', marka: '', model: '', gun: 0 })
             }}
             className="pressable flex flex-1 cursor-pointer items-center justify-center gap-[6px] whitespace-nowrap rounded-[13px] bg-card px-1 py-[13px]"
           >
@@ -501,6 +531,7 @@ export default function IsletmeDetay() {
             <div className="flex flex-col gap-2">
               {hareketler.map((h) => {
                 const kurus = numericStringToKurus(String(h.tutar))
+                const arac = aracAdi(h)
                 return (
                   <div key={h.id} className="rounded-[14px] bg-card px-[15px] py-[13px]">
                     <div className="flex items-center justify-between gap-3">
@@ -508,8 +539,30 @@ export default function IsletmeDetay() {
                         <div className="truncate text-sm font-semibold text-ink">
                           {h.note || (h.tur === 'GELIR' ? 'Borç' : 'Ödeme')}
                         </div>
+                        {arac && (
+                          <div className="mt-[2px] truncate text-[13px] text-ink">{arac}</div>
+                        )}
                         <div className="mt-[2px] text-xs text-muted">
                           {formatRelativeDate(h.tarih)}
+                          {aracDuzenlenebilir(h) && (
+                            <>
+                              {' · '}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAracError('')
+                                  setAracModal({
+                                    hareket: h,
+                                    marka: h.marka ?? '',
+                                    model: h.model ?? '',
+                                  })
+                                }}
+                                className="-my-2 cursor-pointer py-2 font-semibold text-ink underline"
+                              >
+                                {arac ? 'Düzenle' : 'Marka/model ekle'}
+                              </button>
+                            </>
+                          )}
                         </div>
                       </div>
                       {/* borç = kırmızı +, ödeme = yeşil − (bakiyeden düşer) */}
@@ -618,6 +671,32 @@ export default function IsletmeDetay() {
             className={modalInputCls}
           />
         </div>
+        {borcModal.gun === 0 && (
+        <div className="flex gap-[10px]">
+          <div className="min-w-0 flex-1">
+            <div className={modalFieldLabel}>MARKA</div>
+            <input
+              type="text"
+              placeholder="Örn. Honda"
+              value={borcModal.marka}
+              onChange={(e) => setBorcModal((m) => ({ ...m, marka: e.target.value }))}
+              maxLength={KAYIT_MAX.marka}
+              className={modalInputCls}
+            />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className={modalFieldLabel}>MODEL</div>
+            <input
+              type="text"
+              placeholder="Örn. Civic"
+              value={borcModal.model}
+              onChange={(e) => setBorcModal((m) => ({ ...m, model: e.target.value }))}
+              maxLength={KAYIT_MAX.model}
+              className={modalInputCls}
+            />
+          </div>
+        </div>
+        )}
         <div>
           <div className={modalFieldLabel}>TEKRAR</div>
           <GunDropdown
@@ -636,6 +715,42 @@ export default function IsletmeDetay() {
         <p className="text-xs leading-relaxed text-faint">
           Borç yalnızca cari hesaba işlenir; kasa etkilenmez.
         </p>
+      </FormModal>
+
+      {/* 077: mevcut borcun marka/modeli — tutar ve durum değişmez */}
+      <FormModal
+        open={aracModal.hareket !== null}
+        title="Araç bilgisi"
+        error={aracError}
+        busy={setArac.isPending}
+        onConfirm={() => void onSaveArac()}
+        onClose={() => setAracModal((m) => ({ ...m, hareket: null }))}
+      >
+        <p className="truncate text-[13px] text-muted">{aracModal.hareket?.note || 'Borç'}</p>
+        <div className="flex gap-[10px]">
+          <div className="min-w-0 flex-1">
+            <div className={modalFieldLabel}>MARKA</div>
+            <input
+              type="text"
+              placeholder="Örn. Honda"
+              value={aracModal.marka}
+              onChange={(e) => setAracModal((m) => ({ ...m, marka: e.target.value }))}
+              maxLength={KAYIT_MAX.marka}
+              className={modalInputCls}
+            />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className={modalFieldLabel}>MODEL</div>
+            <input
+              type="text"
+              placeholder="Örn. Civic"
+              value={aracModal.model}
+              onChange={(e) => setAracModal((m) => ({ ...m, model: e.target.value }))}
+              maxLength={KAYIT_MAX.model}
+              className={modalInputCls}
+            />
+          </div>
+        </div>
       </FormModal>
 
       {/* Genel Ödeme Topla — bakiyeden düşer, kasa geliri olarak Onay'a gider */}

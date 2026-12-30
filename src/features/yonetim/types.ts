@@ -75,6 +75,13 @@ export interface CariHareket {
   tekrar_kural_id: string | null
   /** 054: tahsilatın kovası; yansıtırken işleme kopyalanır. NULL = seçilmemiş */
   odeme_yontemi: OdemeYontemi | null
+  /** 068: vadeli kayıttan doğan borç */
+  kayit_id?: string | null
+  /** 077: elle girilen borcun aracı */
+  marka?: string | null
+  model?: string | null
+  /** kayıttan doğan borçta kaydın aracı (yalnızca detay sorgusunda) */
+  kayit?: { marka: string; model: string } | null
   created_at: string
 }
 
