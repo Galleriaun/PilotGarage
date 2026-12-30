@@ -6,7 +6,7 @@ Guidance for Claude Code in this repo. **Kept short on purpose** (it is read on 
 
 **Tests first, then implementation** (owner rule, 2026-10-01).
 
-- **Database changes:** add the new `PASS N` block to `supabase/tests/rls_smoke_test.sql` **before** the migration, then write the migration to make it pass. Last used: **PASS 54**.
+- **Database changes:** add the new `PASS N` block to `supabase/tests/rls_smoke_test.sql` **before** the migration, then write the migration to make it pass. Last used: **PASS 55**.
 - **Client logic** (money math, selectors, filters, parsers): a Node fixture in `scripts/test-*.mts` that imports the real module (`node --experimental-strip-types scripts/test-x.mts`); watch it fail for the expected reason, then implement. No unit-test runner; CI runs typecheck + build only.
 - **Bug fixes:** first a test that reproduces the bug.
 - **Not testable up front** (pure layout): say so, verify in the browser afterwards (giriş gerektiren ekranlar için scratchpad harness + `dist/assets/*.css`).

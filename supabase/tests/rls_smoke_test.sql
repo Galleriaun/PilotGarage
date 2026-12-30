@@ -133,6 +133,8 @@ declare
   v_sonuc71   jsonb;
   v_sirket73  uuid; -- 074 şirket evrakları
   v_evrak73   uuid;
+  v_cari77   uuid; -- 077
+  v_har77    uuid;
   v_aday76    uuid; -- 076 potansiyel cari
   gelir_before numeric;
   gider_before numeric;
@@ -3615,6 +3617,46 @@ begin
   end if;
 
   raise notice 'PASS 54: potansiyel cari — finans ekler/günceller/siler, tür/ad kısıtlı, personel ve anon görmez (076)';
+
+  -- ── PASS 55: cari hareketinde araç marka/model (077) — finans düzeltir, para alanları kıpırdamaz ──
+  perform pg_temp.login(u_muhasebe);
+  insert into cari_isletmeler (business_id, name) values (v_servis, 'RLS Araç Cari 077') returning id into v_cari77;
+  insert into cari_hareketler (cari_isletme_id, tur, tutar, note, created_by, marka, model)
+  values (v_cari77, 'GELIR', 4000, '35RLS077', u_muhasebe, 'Honda', 'Civic') returning id into v_har77;
+  perform set_cari_hareket_arac(v_har77, '  Fiat ', 'Egea');
+  if not exists (select 1 from cari_hareketler where id = v_har77 and marka = 'Fiat' and model = 'Egea'
+                 and tutar = 4000 and note = '35RLS077' and tur = 'GELIR' and kasa_durumu = 'YOK') then
+    raise exception 'FAIL: cari hareket marka/model güncellenmedi ya da başka alan değişti (077)';
+  end if;
+  -- boş gönderilirse alan temizlenir
+  perform set_cari_hareket_arac(v_har77, '', null);
+  if not exists (select 1 from cari_hareketler where id = v_har77 and marka is null and model is null) then
+    raise exception 'FAIL: marka/model temizlenemedi (077)';
+  end if;
+  begin
+    perform set_cari_hareket_arac(v_har77, repeat('x', 41), '');
+    raise exception 'FAIL: 40 karakterden uzun marka kabul edildi (077)';
+  exception when check_violation then null;
+  end;
+  -- istemci hâlâ doğrudan güncelleyemez (tutar/durum kilidi)
+  update cari_hareketler set tutar = 1 where id = v_har77;
+  if (select tutar from cari_hareketler where id = v_har77) <> 4000 then
+    raise exception 'FAIL: cari hareket doğrudan güncellenebildi (077)';
+  end if;
+  perform pg_temp.logout();
+  perform pg_temp.login(u_personel);
+  begin
+    perform set_cari_hareket_arac(v_har77, 'Personel', '');
+    raise exception 'FAIL: personel cari aracını düzenleyebildi (077)';
+  exception when others then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+  end;
+  perform pg_temp.logout();
+  if has_function_privilege('anon', 'public.set_cari_hareket_arac(uuid, text, text)', 'execute') then
+    raise exception 'FAIL: anon set_cari_hareket_arac çağırabiliyor (077)';
+  end if;
+
+  raise notice 'PASS 55: cari hareketi marka/model — finans yazar/temizler, para alanları sabit, personel ve anon yazamaz (077)';
 
   raise notice '';
   raise notice '=== ALL TESTS PASSED (rolling back — no test data persists) ===';

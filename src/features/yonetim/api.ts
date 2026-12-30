@@ -513,6 +513,9 @@ export function useSetStatus() {
 // ═══ İşletmeler (cari hesap) ════════════════════════════════
 
 const CARI_SELECT = '*, hareketler:cari_hareketler(*)'
+// Detay: kayıttan doğan borçta marka/model kayıttan okunur (077)
+const CARI_DETAY_SELECT =
+  '*, hareketler:cari_hareketler(*, kayit:kayitlar!cari_hareketler_kayit_id_fkey(marka, model))'
 
 function sortHareketler(ci: CariIsletme): CariIsletme {
   return {
@@ -545,7 +548,7 @@ export function useCariIsletme(id: string) {
     queryFn: async (): Promise<CariIsletme> => {
       const { data, error } = await supabase
         .from('cari_isletmeler')
-        .select(CARI_SELECT)
+        .select(CARI_DETAY_SELECT)
         .eq('id', id)
         .single()
       if (error) throw error
@@ -722,6 +725,9 @@ export function useAddHareket() {
       note: string
       /** 0 = tek sefer; 1–28 = her ay o gün otomatik hareket (AYLIK rule) */
       odemeGunu: number
+      /** 077: araç; tekrar eden borçta boş */
+      marka: string
+      model: string
     }) => {
       const uid = await currentUserId()
       let kuralId: string | null = null
@@ -755,6 +761,8 @@ export function useAddHareket() {
         tur: input.tur,
         tutar: kurusToNumericString(input.kurus),
         note: input.note,
+        marka: input.marka || null,
+        model: input.model || null,
         kasa_durumu: 'YOK',
         created_by: uid,
         tekrar_kural_id: kuralId,
@@ -766,6 +774,18 @@ export function useAddHareket() {
       }
     },
   )
+}
+
+/** 077: yalnızca marka/model yazar; tahsil edilmiş harekette de çalışır. */
+export function useSetHareketArac() {
+  return useCariMutation(async (input: { hareketId: string; marka: string; model: string }) => {
+    const { error } = await supabase.rpc('set_cari_hareket_arac', {
+      p_hareket_id: input.hareketId,
+      p_marka: input.marka,
+      p_model: input.model,
+    })
+    if (error) throw error
+  })
 }
 
 /** Delete guard lives in RLS: only kasa_durumu = 'YOK' rows are deletable. */
