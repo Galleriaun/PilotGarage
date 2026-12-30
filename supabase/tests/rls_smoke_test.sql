@@ -3616,6 +3616,18 @@ begin
 
   raise notice 'PASS 54: potansiyel cari — finans ekler/günceller/siler, tür/ad kısıtlı, personel ve anon görmez (076)';
 
+  -- ── PASS 55: "Ortak Payı" gider kategorisi (077) — iki işletmede de tam bir aktif satır ──
+  select count(*) into n from kategoriler
+  where business_id in (v_servis, v_galeri) and tur = 'GIDER' and label = 'Ortak Payı' and is_active;
+  if n <> 2 then
+    raise exception 'FAIL: Ortak Payı kategorisi iki işletmede birer tane olmalı, % bulundu (077)', n;
+  end if;
+  if exists (select 1 from kategoriler where tur = 'GELIR' and label = 'Ortak Payı') then
+    raise exception 'FAIL: Ortak Payı gelir kategorisi olarak açılmış (077)';
+  end if;
+
+  raise notice 'PASS 55: Ortak Payı gider kategorisi PilotGarage ve Arabam.com''da (077)';
+
   raise notice '';
   raise notice '=== ALL TESTS PASSED (rolling back — no test data persists) ===';
 end;
